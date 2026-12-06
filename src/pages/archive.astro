@@ -1,0 +1,7 @@
+---
+import Base from '../layouts/Base.astro';
+import { getPosts, postUrl, formatDate } from '../lib/content';
+const posts = await getPosts();
+const years = [...new Set(posts.map((post) => post.data.date.getUTCFullYear()))];
+---
+<Base title="文章归档"><div class="page-heading"><p class="eyebrow">THE ARCHIVE</p><h1>时间里的记录</h1><p>共 {posts.length} 篇文章。每一次记录，都是一个新的起点。</p></div><div class="archive">{years.map((year) => <section><h2>{year}<span>{posts.filter((post) => post.data.date.getUTCFullYear() === year).length} 篇</span></h2><ul>{posts.filter((post) => post.data.date.getUTCFullYear() === year).map((post) => <li><time datetime={post.data.date.toISOString()}>{formatDate(post.data.date).slice(5)}</time><a href={postUrl(post)}>{post.data.title}</a><span>{post.data.category}</span></li>)}</ul></section>)}{!posts.length && <p class="empty-state">还没有公开文章。</p>}</div></Base>

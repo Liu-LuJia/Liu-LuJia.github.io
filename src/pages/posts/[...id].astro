@@ -1,0 +1,35 @@
+---
+import { render } from 'astro:content';
+import 'katex/dist/katex.min.css';
+import Base from '../../layouts/Base.astro';
+import { getPosts, postUrl, formatDate, readingTime, taxonomyUrl } from '../../lib/content';
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post, index) => ({ params: { id: post.id }, props: { post, newer: posts[index - 1], older: posts[index + 1] } }));
+}
+const { post, newer, older } = Astro.props;
+const { Content, headings } = await render(post);
+const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+---
+<Base title={post.data.title} description={post.data.description} article date={post.data.date}>
+  <div class="article-layout"><article class="article"><a class="back-link" href="/archive/">全部文章</a><header class="article-header"><div class="post-meta"><a href={taxonomyUrl('categories', post.data.category)}>{post.data.category}</a><time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time><span>{readingTime(post.body)} 分钟阅读</span></div><h1>{post.data.title}</h1><p>{post.data.description}</p><div class="tags">{post.data.tags.map((tag) => <a href={taxonomyUrl('tags', tag)}># {tag}</a>)}</div>{post.data.updated && <p class="updated">更新于 {formatDate(post.data.updated)}</p>}</header>
+    {post.data.sample && <p class="sample-notice">这是一篇用于展示博客功能的示例文章，可在发布自己的内容后替换。</p>}
+    {toc.length > 0 && <details class="mobile-toc"><summary>本文目录</summary><ul>{toc.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul></details>}
+    <div class="prose"><Content /></div>
+    <nav class="post-navigation" aria-label="相邻文章"><div>{newer && <><span>较新的记录</span><a href={postUrl(newer)}>{newer.data.title}</a></>}</div><div>{older && <><span>较早的记录</span><a href={postUrl(older)}>{older.data.title}</a></>}</div></nav>
+  </article>{toc.length > 0 && <aside class="desktop-toc"><h2>本文目录</h2><ul>{toc.map((h) => <li class:list={{ nested: h.depth === 3 }}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul><a class="back-link" href="#main">回到顶部</a></aside>}</div>
+  <script>
+    document.querySelectorAll<HTMLPreElement>('.prose pre').forEach((pre) => {
+      const button = document.createElement('button');
+      button.className = 'copy-code'; button.textContent = '复制代码';
+      button.setAttribute('aria-label', '复制代码块');
+      button.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(pre.querySelector('code')?.textContent ?? ''); button.textContent = '已复制'; }
+        catch { button.textContent = '请手动选择复制'; }
+        setTimeout(() => { button.textContent = '复制代码'; }, 2000);
+      });
+      const wrapper = document.createElement('div'); wrapper.className = 'code-wrapper';
+      pre.before(wrapper); wrapper.append(button, pre);
+    });
+  </script>
+</Base>

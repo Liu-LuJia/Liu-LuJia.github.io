@@ -1,0 +1,11 @@
+---
+import { type Post, postUrl, taxonomyUrl, formatDate, readingTime } from '../lib/content';
+interface Props { post: Post; featured?: boolean; }
+const { post, featured = false } = Astro.props;
+---
+<article class:list={['post-card', { 'featured-card': featured }]}>
+  <div class="post-meta"><a href={taxonomyUrl('categories', post.data.category)}>{post.data.category}</a><span>·</span><time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>{post.data.sample && <span class="sample-label">示例文章</span>}</div>
+  <h2><a href={postUrl(post)}>{post.data.title}</a></h2>
+  <p>{post.data.description}</p>
+  <div class="post-bottom"><div class="tags">{post.data.tags.map((tag) => <a href={taxonomyUrl('tags', tag)}># {tag}</a>)}</div><span>{readingTime(post.body)} 分钟阅读</span></div>
+</article>

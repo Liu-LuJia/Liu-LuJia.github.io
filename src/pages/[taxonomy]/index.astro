@@ -1,0 +1,10 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getPosts, getTaxonomy, taxonomyUrl } from '../../lib/content';
+export function getStaticPaths() { return ['tags', 'categories'].map((taxonomy) => ({ params: { taxonomy } })); }
+const kind = Astro.params.taxonomy as 'tags' | 'categories';
+const isTags = kind === 'tags';
+const items = getTaxonomy(await getPosts(), kind);
+const title = isTags ? '标签' : '分类';
+---
+<Base title={title}><div class="page-heading"><p class="eyebrow">{isTags ? 'FIND A CONNECTION' : 'EXPLORE BY TOPIC'}</p><h1>{isTags ? '沿着兴趣，继续阅读' : '给每一种好奇，留个位置'}</h1><p>按{title}探索文章，找到你感兴趣的记录。</p></div><div class="taxonomy-grid">{items.map(([name, count]) => <a href={taxonomyUrl(kind, name)}><span>{isTags ? '# ' : ''}{name}</span><span>{count} 篇文章</span></a>)}</div>{!items.length && <p class="empty-state">发布文章后，{title}会自动出现在这里。</p>}</Base>
