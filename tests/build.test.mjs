@@ -57,4 +57,13 @@ test('home preserves chronological order, archive filters categories, tags expos
   assert.match(tags, /aria-label="标签首字母索引"/);
   const archive = await readFile(path.join(root, 'archive/index.html'), 'utf8');
   assert.doesNotMatch(archive, /THE ARCHIVE|时间里的记录/);
+  assert.doesNotMatch(archive, /group-toolbar/);
+  let archivePosition = -1;
+  for (const post of posts) {
+    const position = archive.indexOf(`href="${post.url}"`);
+    assert.ok(position > archivePosition, 'All archive articles must follow publication order');
+    archivePosition = position;
+  }
+  assert.match(archive, /aria-controls="site-search-dialog"/);
+  assert.match(archive, /<dialog[^>]*id="site-search-dialog"/);
 });

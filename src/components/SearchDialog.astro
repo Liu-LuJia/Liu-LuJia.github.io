@@ -1,0 +1,31 @@
+---
+import SearchBox from './SearchBox.astro';
+---
+<dialog id="site-search-dialog" class="search-dialog" aria-labelledby="search-dialog-title">
+  <div class="search-dialog-panel">
+    <div class="search-dialog-heading">
+      <h2 id="search-dialog-title">搜索</h2>
+      <button type="button" class="icon-button" data-close-search aria-label="关闭搜索">×</button>
+    </div>
+    <SearchBox id="dialog-search" />
+  </div>
+</dialog>
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('#site-search-dialog')!;
+  const trigger = document.querySelector<HTMLAnchorElement>('#search-trigger')!;
+  trigger.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (dialog.open) return;
+    dialog.showModal();
+    document.documentElement.classList.add('search-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    dialog.querySelector<HTMLInputElement>('input')?.focus();
+  });
+  dialog.querySelector('[data-close-search]')?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => {
+    document.documentElement.classList.remove('search-open');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.focus({ preventScroll: true });
+  });
+</script>

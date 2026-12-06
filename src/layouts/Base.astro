@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { site } from '../config';
+import SearchDialog from '../components/SearchDialog.astro';
 interface Props { title?: string; description?: string; noindex?: boolean; article?: boolean; date?: Date; }
 const { title, description = site.description, noindex = false, article = false, date } = Astro.props;
 const fullTitle = title ? `${title} · ${site.title}` : site.title;
@@ -43,11 +44,12 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
         <a class="brand" href="/" aria-label="Lujia 博客首页"><span class="brand-mark">L.</span><span>Lujia<span class="brand-small"> / 个人博客</span></span></a>
         <nav aria-label="主导航">{nav.map(([href, label]) => <a href={href} aria-current={(href === '/' ? Astro.url.pathname === '/' : Astro.url.pathname.startsWith(href)) ? 'page' : undefined}>{label}</a>)}</nav>
         <div class="header-actions">
-          <a class="icon-button" href="/search/" aria-label="搜索文章"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></a>
+          <a class="icon-button" id="search-trigger" href="/search/" aria-label="搜索文章" aria-haspopup="dialog" aria-controls="site-search-dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></a>
           <button class="icon-button" id="theme-toggle" aria-label="切换深色模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg></button>
         </div>
       </div>
     </header>
+    <SearchDialog />
     <main id="main" class="site-main" tabindex="-1"><slot /></main>
     <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss.xml">RSS</a><a href={site.github}>GitHub</a></div></footer>
     <script>

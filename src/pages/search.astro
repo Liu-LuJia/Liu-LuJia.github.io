@@ -1,54 +1,16 @@
 ---
 import Base from '../layouts/Base.astro';
+import SearchBox from '../components/SearchBox.astro';
 ---
-<Base title="搜索文章"><div class="page-toolbar"><h1>搜索</h1></div><div class="search-page"><form id="search-form" role="search" action="/search/"><label for="search-input">搜索文章</label><div class="search-box"><input type="search" id="search-input" name="q" placeholder="标题、标签或正文关键词" autocomplete="off" maxlength="200"/><button type="submit">搜索</button></div></form><p id="search-status" role="status" aria-live="polite">请输入关键词。</p><noscript><p>全文搜索需要 JavaScript。你也可以通过<a href="/archive/">文章归档</a>浏览所有文章。</p></noscript><div id="search-results"></div></div>
+<Base title="搜索文章">
+  <div class="page-toolbar"><h1>搜索</h1></div>
+  <div class="search-page">
+    <SearchBox id="page-search" />
+    <noscript><p>全文搜索需要 JavaScript。你也可以通过<a href="/archive/">文章归档</a>浏览所有文章。</p></noscript>
+  </div>
   <script>
-    import { searchPosts } from '../lib/search.mjs';
-    type SearchPost = { title: string; description: string; category: string; tags: string[]; url: string; body: string; };
-    const input = document.querySelector<HTMLInputElement>('#search-input')!;
-    const form = document.querySelector<HTMLFormElement>('#search-form')!;
-    const results = document.querySelector<HTMLDivElement>('#search-results')!;
-    const status = document.querySelector<HTMLParagraphElement>('#search-status')!;
-    let index: Promise<SearchPost[]> | undefined;
-    let request = 0;
-    function loadIndex() {
-      return index ??= fetch('/search-index.json').then((response) => {
-        if (!response.ok) throw new Error('Search index unavailable');
-        return response.json();
-      }).catch((error) => { index = undefined; throw error; });
-    }
-    async function search(updateUrl = true) {
-      const current = ++request;
-      const query = input.value.trim().slice(0, 200);
-      if (updateUrl) {
-        const url = new URL(location.href);
-        if (query) url.searchParams.set('q', query); else url.searchParams.delete('q');
-        history.replaceState(null, '', url);
-      }
-      results.replaceChildren();
-      if (!query) { status.textContent = '请输入关键词。'; return; }
-      status.textContent = '正在查找…';
-      try {
-        const posts = await loadIndex();
-        if (current !== request) return;
-        const matches: SearchPost[] = searchPosts(posts, query);
-        status.textContent = matches.length ? `找到 ${matches.length} 篇相关记录` : '没有找到相关文章。试试更短的关键词。';
-        for (const post of matches) {
-          const article = document.createElement('article'); article.className = 'post-card';
-          const meta = document.createElement('div'); meta.className = 'post-meta'; meta.textContent = post.category;
-          const heading = document.createElement('h2');
-          const link = document.createElement('a'); link.href = post.url; link.textContent = post.title;
-          const description = document.createElement('p'); description.textContent = post.description;
-          heading.append(link); article.append(meta, heading, description); results.append(article);
-        }
-      } catch {
-        if (current === request) status.textContent = '搜索暂时无法加载，请检查网络后再次点击搜索。';
-      }
-    }
-    let timer: ReturnType<typeof setTimeout>;
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search(), 150); });
-    form.addEventListener('submit', (event) => { event.preventDefault(); clearTimeout(timer); void search(); });
-    input.value = new URLSearchParams(location.search).get('q')?.slice(0, 200) ?? '';
-    void search(false);
+    const input = document.querySelector<HTMLInputElement>('#page-search-input');
+    const query = new URLSearchParams(location.search).get('q');
+    if (input && query) { input.value = query.slice(0, 200); input.dispatchEvent(new Event('input')); }
   </script>
 </Base>

@@ -1,0 +1,74 @@
+---
+interface Props { id: string; query?: string; }
+const { id, query = '' } = Astro.props;
+---
+<site-search>
+  <form role="search">
+    <label for={`${id}-input`}>搜索文章</label>
+    <div class="search-box">
+      <input id={`${id}-input`} type="search" name="q" value={query} placeholder="标题、标签或正文关键词" autocomplete="off" maxlength="200" />
+      <button type="submit">搜索</button>
+    </div>
+  </form>
+  <p class="search-status" role="status" aria-live="polite">请输入关键词。</p>
+  <div class="search-results"></div>
+</site-search>
+<script>
+  import { searchPosts } from '../lib/search.mjs';
+  type SearchPost = { title: string; description: string; category: string; tags: string[]; url: string; body: string; };
+  let index: Promise<SearchPost[]> | undefined;
+  function loadIndex() {
+    return index ??= fetch('/search-index.json').then((response) => {
+      if (!response.ok) throw new Error('Search index unavailable');
+      return response.json();
+    }).catch((error) => { index = undefined; throw error; });
+  }
+
+  class SiteSearch extends HTMLElement {
+    connectedCallback() {
+      if (this.dataset.ready) return;
+      this.dataset.ready = 'true';
+      const input = this.querySelector<HTMLInputElement>('input')!;
+      const form = this.querySelector<HTMLFormElement>('form')!;
+      const results = this.querySelector<HTMLDivElement>('.search-results')!;
+      const status = this.querySelector<HTMLParagraphElement>('.search-status')!;
+      let request = 0;
+      let timer: ReturnType<typeof setTimeout>;
+      let composing = false;
+      async function search() {
+        const current = ++request;
+        const query = input.value.trim().slice(0, 200);
+        results.replaceChildren();
+        if (!query) { status.textContent = '请输入关键词。'; return; }
+        status.textContent = '正在查找…';
+        try {
+          const posts = await loadIndex();
+          if (current !== request) return;
+          const matches: SearchPost[] = searchPosts(posts, query);
+          status.textContent = matches.length ? `找到 ${matches.length} 篇相关文章` : '没有找到相关文章。试试更短的关键词。';
+          for (const post of matches) {
+            const article = document.createElement('article'); article.className = 'post-card';
+            const meta = document.createElement('div'); meta.className = 'post-meta'; meta.textContent = post.category;
+            const heading = document.createElement('h2');
+            const link = document.createElement('a'); link.href = post.url; link.textContent = post.title;
+            const description = document.createElement('p'); description.textContent = post.description;
+            heading.append(link); article.append(meta, heading, description); results.append(article);
+          }
+        } catch {
+          if (current === request) status.textContent = '搜索暂时无法加载，请检查网络后再次点击搜索。';
+        }
+      }
+      function schedule() {
+        ++request;
+        clearTimeout(timer);
+        if (!composing) timer = setTimeout(() => void search(), 150);
+      }
+      input.addEventListener('compositionstart', () => { composing = true; ++request; clearTimeout(timer); });
+      input.addEventListener('compositionend', () => { composing = false; schedule(); });
+      input.addEventListener('input', schedule);
+      form.addEventListener('submit', (event) => { event.preventDefault(); clearTimeout(timer); if (!composing) void search(); });
+      void search();
+    }
+  }
+  if (!customElements.get('site-search')) customElements.define('site-search', SiteSearch);
+</script>
