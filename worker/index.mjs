@@ -39,7 +39,7 @@ async function ownerSession(request,db,now) {
     .bind(await digest(sid),OWNER_ID,now).first();
 }
 
-export async function route(request,env,upstream=fetch) {
+export async function route(request,env,upstream=(url, init) => globalThis.fetch(url, init)) {
   const url = new URL(request.url);
   const path = url.pathname;
   const origin = request.headers.get('Origin');
@@ -74,32 +74,7 @@ export async function route(request,env,upstream=fetch) {
     return response;
   }
   if (path === '/auth/callback' && request.method === 'GET') {
-    const state = url.searchParams.get('state'), browser = readCookie(request,FLOW);
-    if (!safeToken.test(state || '') || !safeToken.test(browser || '')) return page('登录请求无效','<p>请返回博客重新登录。</p>',400);
-    const attempt = await db.prepare('DELETE FROM oauth_attempt WHERE state_hash=? AND browser_hash=? AND expires>? RETURNING verifier, display_id')
-      .bind(await digest(state),await digest(browser),now).first();
-    if (!attempt) return page('登录请求已失效','<p>请返回博客重新登录。</p>',400);
-    const code = url.searchParams.get('code');
-    if (!code || code.length>512) return page('授权未完成','',400);
-    const options = {redirect:'error',signal:AbortSignal.timeout(10000)};
-    const exchange = await upstream('https://github.com/login/oauth/access_token',{...options,method:'POST',
-      headers:{Accept:'application/json'},body:new URLSearchParams({client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET,
-        redirect_uri:CALLBACK,code,code_verifier:attempt.verifier})});
-    const token = exchange.ok && await exchange.json();
-    if (!token?.access_token || token.scope !== 'read:user') return page('GitHub 授权失败','<p>请检查 OAuth 应用授权范围后重试。</p>',403);
-    const identity = await upstream('https://api.github.com/user',{...options,headers:{Authorization:'Bearer '+token.access_token,
-      Accept:'application/vnd.github+json','User-Agent':'Lujia-blog-auth'}});
-    const user = identity.ok && await identity.json();
-    if (user?.id !== OWNER_ID || user.login?.toLowerCase() !== OWNER.toLowerCase()) return page('此账号没有作者权限','',403);
-    const sid = random(), old = readCookie(request,SESSION);
-    await db.batch([
-      db.prepare('DELETE FROM author_session WHERE cookie_hash=? OR display_id=?').bind(await digest(old || ''),attempt.display_id),
-      db.prepare('INSERT INTO author_session VALUES(?,?,?,?)').bind(await digest(sid),OWNER_ID,attempt.display_id,now+lifetime)
-    ]);
-    const response = redirect(BLOG+'/admin/');
-    response.headers.append('Set-Cookie',cookie(SESSION,sid,lifetime));
-    response.headers.append('Set-Cookie',cookie(FLOW,'',0));
-    return response;
+    return callback(request, env, upstream, now);
   }
   if (!['/v2/author','/v2/session','/v2/editor/capabilities','/v2/logout'].includes(path)) return json({error:'not_found'},404);
   if (request.method !== (path === '/v2/logout' ? 'POST' : 'GET')) return json({error:'method'},405);
@@ -116,6 +91,103 @@ export async function route(request,env,upstream=fetch) {
   }
   return page('作者管理','<p>已登录 · Liu-LuJia</p><p>Markdown 编辑器尚未开放。</p><form method="post" action="/v2/logout"><button>退出登录</button></form>');
 }
+// Log only labels chosen by this module, a fresh diagnostic ID and numeric HTTP status.
+// Never pass an exception, URL, request/response, DB row or OAuth value to the logger.
+class CallbackFailure extends Error {
+  constructor(reason, status = 503, upstreamStatus) {
+    super('Callback failed');
+    this.reason = reason;
+    this.status = status;
+    this.upstreamStatus = upstreamStatus;
+  }
+}
+
+async function githubJson(upstream, url, init) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  let response;
+  try {
+    response = await upstream(url, { ...init, redirect: 'manual', signal: controller.signal });
+    if (response.status >= 300 && response.status < 400) {
+      throw new CallbackFailure('redirect_refused', 503, response.status);
+    }
+    if (!response.ok) throw new CallbackFailure('upstream_http', 503, response.status);
+    return await response.json();
+  } catch (error) {
+    if (error instanceof CallbackFailure) throw error;
+    if (controller.signal.aborted) throw new CallbackFailure('timeout');
+    throw new CallbackFailure(response ? 'invalid_response' : 'fetch_failed');
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function callback(request, env, upstream, now) {
+  const id = crypto.randomUUID();
+  let stage = 'validate';
+  function enter(next) {
+    stage = next;
+    console.info({ event: 'oauth_callback', id, stage, result: 'started' });
+  }
+  try {
+    enter('validate');
+    const params = new URL(request.url).searchParams;
+    const state = params.get('state'), browser = readCookie(request,FLOW);
+    if (!safeToken.test(state || '') || !safeToken.test(browser || '')) {
+      throw new CallbackFailure('invalid_flow',400);
+    }
+    enter('consume_attempt');
+    // A single mutation consumes the browser-bound attempt even for simultaneous callbacks.
+    const attempt = await env.AUTH_DB.prepare('DELETE FROM oauth_attempt WHERE state_hash=? AND browser_hash=? AND expires>? RETURNING verifier, display_id')
+      .bind(await digest(state),await digest(browser),now).first();
+    if (!attempt) throw new CallbackFailure('expired_or_used',400);
+    const code = params.get('code');
+    if (!code || code.length > 512) throw new CallbackFailure('authorization_incomplete',400);
+
+    enter('token_exchange');
+    const token = await githubJson(upstream,'https://github.com/login/oauth/access_token',{
+      method:'POST', headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':'Lujia-blog-auth'},
+      body:new URLSearchParams({client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET,
+        redirect_uri:CALLBACK,code,code_verifier:attempt.verifier})
+    });
+    if (typeof token?.access_token !== 'string' || !token.access_token) throw new CallbackFailure('exchange_refused',403);
+    if (token.scope !== 'read:user') throw new CallbackFailure('scope_mismatch',403);
+
+    enter('identity_lookup');
+    const user = await githubJson(upstream,'https://api.github.com/user',{headers:{
+      Authorization:'Bearer '+token.access_token, Accept:'application/vnd.github+json','User-Agent':'Lujia-blog-auth'
+    }});
+    enter('owner_check');
+    if (user?.id !== OWNER_ID || typeof user.login !== 'string' || user.login.toLowerCase() !== OWNER.toLowerCase()) {
+      throw new CallbackFailure('owner_denied',403);
+    }
+
+    enter('write_session');
+    const sid = random(), old = readCookie(request,SESSION);
+    const db = env.AUTH_DB;
+    await db.batch([
+      db.prepare('DELETE FROM author_session WHERE cookie_hash=? OR display_id=?').bind(await digest(old || ''),attempt.display_id),
+      db.prepare('INSERT INTO author_session(cookie_hash,owner_id,display_id,expires) VALUES(?,?,?,?)').bind(await digest(sid),OWNER_ID,attempt.display_id,now+lifetime)
+    ]);
+    enter('return_blog');
+    const response = redirect(BLOG+'/admin/');
+    response.headers.append('Set-Cookie',cookie(SESSION,sid,lifetime));
+    response.headers.append('Set-Cookie',cookie(FLOW,'',0));
+    console.info({event:'oauth_callback',id,stage,result:'ok'});
+    return response;
+  } catch (error) {
+    const known = error instanceof CallbackFailure;
+    const reason = known ? error.reason : 'operation_failed';
+    const status = known ? error.status : 503;
+    console.warn({event:'oauth_callback',id,stage,result:'failed',reason,status,
+      ...(known && error.upstreamStatus ? {upstreamStatus:error.upstreamStatus} : {})});
+    const title = status === 400 ? '登录请求已失效' : status === 403 ? '作者授权未通过' : '认证服务暂时不可用';
+    const response = page(title,'<p>请从博客作者页重新登录。</p><p>诊断编号：'+id+'</p>',status);
+    response.headers.set('X-Auth-Diagnostic',id);
+    return response;
+  }
+}
+
 async function shortBody(request) {
   const reader = request.body?.getReader();
   if (!reader) return '';

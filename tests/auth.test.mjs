@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { route } from '../worker/index.mjs';
 
 const api='https://blog-api.liulujia.workers.dev', blog='https://liu-lujia.github.io';
-function setup() {
+function setup(intercept) {
   const sql=new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8'));
   const db={
@@ -16,6 +16,9 @@ function setup() {
   const display=crypto.randomUUID();
   let user={id:191879330,login:'Liu-LuJia'}, challenge;
   const github=async(url,options)=>{
+    assert.equal(options.redirect,'manual');
+    const override = intercept?.(url,options);
+    if (override) return override;
     if(url.endsWith('/access_token')){
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(options.body.get('code_verifier')));
       assert.equal(Buffer.from(hash).toString('base64url'),challenge);
@@ -86,4 +89,41 @@ test('deny wrong owner ID, wrong username, expired flow/session and foreign orig
   assert.equal((await f.call('/v2/session',{headers:{Cookie}})).status,401);
   assert.equal((await (await f.peek()).json()).active,false);
   f.sql.close();
+});
+
+test('callback diagnostics identify the failing operation without disclosing request or upstream data',async t=>{
+  const lines=[];
+  t.mock.method(console,'info',entry=>lines.push(entry));
+  t.mock.method(console,'warn',entry=>lines.push(entry));
+  const privateText='private-fixture-never-log';
+  const cases=[
+    ['token_exchange','redirect_refused',503,()=>new Response(null,{status:307,headers:{Location:'https://example.org/'+privateText}})],
+    ['token_exchange','fetch_failed',503,()=>{throw new Error(privateText);}],
+    ['token_exchange','invalid_response',503,()=>new Response(privateText)],
+    ['token_exchange','exchange_refused',403,()=>Response.json({error_description:privateText})],
+    ['token_exchange','scope_mismatch',403,()=>Response.json({access_token:privateText,scope:'repo'})],
+    ['identity_lookup','upstream_http',503,url=>url.endsWith('/user') && new Response(privateText,{status:502})],
+    ['write_session','operation_failed',503,null],
+    ['consume_attempt','operation_failed',503,null]
+  ];
+  for(const [stage,reason,status,intercept] of cases){
+    lines.length=0;
+    const f=setup(intercept);
+    try {
+      const flow=await f.start();
+      if(stage==='write_session') f.sql.exec("CREATE TRIGGER reject_session BEFORE INSERT ON author_session BEGIN SELECT RAISE(ABORT,'private-fixture-never-log'); END");
+      if(stage==='consume_attempt') f.sql.exec('DROP TABLE oauth_attempt');
+      const response=await f.finish(flow);
+      assert.equal(response.status,status);
+      assert.equal(response.headers.has('set-cookie'),false);
+      const last=lines.at(-1);
+      assert.equal(last.id,response.headers.get('x-auth-diagnostic'));
+      assert.deepEqual([last.stage,last.reason,last.result],[stage,reason,'failed']);
+      const output=JSON.stringify(lines)+await response.text();
+      for(const secret of [privateText,flow.cookie.split('=')[1],new URL(api+flow.callback).searchParams.get('state'),'fixture-access','code=fixture','client_secret']){
+        assert.ok(!output.includes(secret));
+      }
+      assert.equal(f.sql.prepare('SELECT count(*) AS n FROM author_session').get().n,0);
+    } finally { f.sql.close(); }
+  }
 });

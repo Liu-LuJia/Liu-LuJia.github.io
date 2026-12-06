@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
+import { Miniflare, Log, LogLevel } from 'miniflare';
+
+// Exercise the exported Worker, its actual fetch implementation and the local D1 binding.
+// Only GitHub is stubbed. No account, network credentials or production database are used.
+test('workerd callback consumes one attempt and issues one revocable author session',async t => {
+  const origin='https://blog-api.liulujia.workers.dev';
+  const blog='https://liu-lujia.github.io';
+  let exchanges=0, identities=0;
+  const mf=new Miniflare({
+    modules:true, compatibilityDate:'2025-06-01',
+    scriptPath:fileURLToPath(new URL('../index.mjs',import.meta.url)),
+    d1Databases:['AUTH_DB'],log:new Log(LogLevel.NONE),
+    bindings:{BLOG_URL:blog,GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'test-app',GITHUB_CLIENT_SECRET:'test-only'},
+    outboundService:async request => {
+      if(request.url==='https://github.com/login/oauth/access_token'){
+        exchanges++;
+        assert.equal(request.method,'POST');
+        const form=new URLSearchParams(await request.text());
+        assert.equal(form.get('client_secret'),'test-only');
+        assert.ok(form.get('code_verifier'));
+        return Response.json({access_token:'test-only-access',scope:'read:user'});
+      }
+      assert.equal(request.url,'https://api.github.com/user');
+      assert.equal(request.headers.get('Authorization'),'Bearer test-only-access');
+      identities++;
+      return Response.json({id:191879330,login:'Liu-LuJia'});
+    }
+  });
+  t.after(()=>mf.dispose());
+  const db=await mf.getD1Database('AUTH_DB');
+  const schema=await readFile(new URL('../schema.sql',import.meta.url),'utf8');
+  for(const statement of schema.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
+  const send=(path,init={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...init});
+  const start=await send('/v2/login',{method:'POST',headers:{Origin:blog},body:new URLSearchParams({display:crypto.randomUUID()})});
+  assert.equal(start.status,303);
+  const state=new URL(start.headers.get('location')).searchParams.get('state');
+  const callback='/auth/callback?code=test-code&state='+encodeURIComponent(state);
+  const headers={Cookie:start.headers.get('set-cookie').split(';')[0]};
+  const replies=await Promise.all([send(callback,{headers}),send(callback,{headers})]);
+  assert.deepEqual(replies.map(r=>r.status).sort(),[303,400]);
+  assert.equal(exchanges,1);
+  assert.equal(identities,1);
+  const success=replies.find(r=>r.status===303);
+  assert.equal(success.headers.get('Location'),blog+'/admin/');
+  const session={Cookie:success.headers.getSetCookie().find(c=>c.startsWith('__Host-blog-session=')).split(';')[0]};
+  assert.equal((await send('/v2/session',{headers:session})).status,200);
+  assert.equal((await send('/v2/logout',{method:'POST',headers:{...session,Origin:origin}})).status,303);
+  assert.equal((await send('/v2/session',{headers:session})).status,401);
+});

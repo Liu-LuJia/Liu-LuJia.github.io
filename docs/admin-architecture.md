@@ -36,3 +36,22 @@
 本版没有文章写入路由、仓库授权或发布令牌。后续编辑器需使用服务端作者校验、Origin/CSRF 保护、限定文件路径和基于 blob SHA 的并发控制。`src/admin/contracts.ts` 中的写入类型只是后续设计。
 
 本地运行 `npm run verify`。其中 `tests/auth.test.mjs` 使用内存 SQLite 执行正式 schema 与查询，模拟 GitHub 换码与身份响应。生产绑定、真实 OAuth 授权和手机浏览器 Cookie 行为仍需按上述步骤验收。
+
+## V2.1 回调故障诊断
+
+更新时只需在现有 Worker 的生产版本粘贴完整的 `worker/index.mjs` 并 Deploy，沿用已有 D1、表和 Secret。部署后从博客 /admin/ 发起一次新的登录，每次授权请求只能被消费一次。
+
+在 Cloudflare 的 Workers Logs 中启用应用日志。涉及 OAuth 的服务应关闭自动 invocation logs（Wrangler 配置项为 `observability.logs.invocation_logs = false`），并核对 traces、Logpush 和自定义日志管道是否会收集完整 URL 或请求头。应用日志的字段限制不控制平台自动采集的元数据。
+
+若登录失败，错误页会给出一个独立随机诊断编号，可在应用日志中按 `event = oauth_callback` 和该编号 `id` 查询。需要协助时只提供编号、stage、reason、status 和可选 upstreamStatus。不要复制整个请求日志、回调链接或请求头。
+
+| stage | 检查内容 |
+| --- | --- |
+| validate | 请求格式和浏览器流程 Cookie 是否存在 |
+| consume_attempt | 原子消费有效流程；expired_or_used 表示过期、已使用或浏览器不匹配；operation_failed 表示该阶段发生异常 |
+| token_exchange | GitHub 换码的网络连接、超时、重定向、HTTP 状态、JSON 格式或授权范围 |
+| identity_lookup / owner_check | GitHub 用户接口以及固定 ID 和登录名核验 |
+| write_session | D1 原子轮换会话，核对生产绑定、表和列定义 |
+| return_blog | 设置第一方会话 Cookie，返回固定博客地址 |
+
+`npm run verify` 包含故障注入和日志脱敏检查。GitHub Actions 另在 Linux 上运行 `worker/test` 下的 Miniflare/workerd 集成测试，通过本地 D1 绑定执行正式 SQL，并用模拟 GitHub 上游检查并发回调、会话和退出。在支持 workerd 的机器上可进入该目录执行 `npm ci` 和 `npm test`。
