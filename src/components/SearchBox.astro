@@ -6,7 +6,7 @@ const { id, query = '', inline = false } = Astro.props;
   <form role="search">
     <label class:list={{ 'sr-only': inline }} for={`${id}-input`}>搜索文章</label>
     <div class="search-box">
-      <input id={`${id}-input`} type="search" name="q" value={query} placeholder={inline ? '搜索文章' : '标题、标签或正文关键词'} autocomplete="off" maxlength="200" hidden={inline} />
+      <div class="search-field"><input id={`${id}-input`} type="search" name="q" value={query} placeholder={inline ? '搜索文章' : '标题、标签或正文关键词'} autocomplete="off" maxlength="200" hidden={inline} /><button type="button" class="icon-button search-clear" data-clear-query aria-label="清空关键词" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
       {inline ? <button type="button" class="icon-button" data-toggle-search aria-label="展开搜索" aria-controls={`${id}-input`} aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button> : <button type="submit">搜索</button>}
     </div>
   </form>
@@ -34,13 +34,14 @@ const { id, query = '', inline = false } = Astro.props;
       const results = output.querySelector<HTMLDivElement>('.search-results')!;
       const status = output.querySelector<HTMLParagraphElement>('.search-status')!;
       const toggle = this.querySelector<HTMLButtonElement>('[data-toggle-search]');
+      const clear = this.querySelector<HTMLButtonElement>('[data-clear-query]')!;
       let returnScroll = 0;
       let request = 0;
       let timer: ReturnType<typeof setTimeout>;
       let composing = false;
       function closeSearch() {
         ++request; clearTimeout(timer);
-        input.value = ''; input.hidden = true; output.hidden = true;
+        input.value = ''; clear.hidden = true; input.hidden = true; output.hidden = true;
         results.replaceChildren();
         toggle?.setAttribute('aria-expanded', 'false');
         toggle?.setAttribute('aria-label', '展开搜索');
@@ -59,7 +60,16 @@ const { id, query = '', inline = false } = Astro.props;
         input.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } });
         output.querySelector('[data-clear-search]')?.addEventListener('click', closeSearch);
       }
+      clear.addEventListener('click', () => {
+        input.value = '';
+        input.focus();
+        clearTimeout(timer);
+        void search();
+      });
+      input.addEventListener('input', () => { clear.hidden = !input.value; });
+
       async function search() {
+        clear.hidden = !input.value;
         const current = ++request;
         const query = input.value.trim().slice(0, 200);
         results.replaceChildren();
@@ -83,7 +93,7 @@ const { id, query = '', inline = false } = Astro.props;
             heading.append(link); article.append(meta, heading, description); results.append(article);
           }
         } catch {
-          if (current === request) status.textContent = '搜索暂时无法加载，请检查网络后再次点击搜索。';
+          if (current === request) status.textContent = '搜索暂时无法加载，请检查网络后按回车重试。';
         }
       }
       function schedule() {

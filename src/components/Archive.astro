@@ -6,7 +6,7 @@ const categories = getTaxonomy(posts, 'categories').sort((a, b) => a[0].localeCo
 const shown = posts.filter((post) => !selected || post.data.category === selected)
   .sort((a, b) => b.data.date.getTime() - a.data.date.getTime() || a.id.localeCompare(b.id));
 ---
-<div class="page-toolbar"><h1>归档</h1><span class="muted">共 {shown.length} 篇</span></div>
+<h1 class="sr-only">归档</h1>
 <nav class="category-tabs" aria-label="按分类筛选文章">
   <a href="/archive/" aria-current={!selected ? 'page' : undefined}>全部<span>{posts.length}</span></a>
   {categories.map(([name, count]) => <a href={taxonomyUrl('categories', name)} aria-current={selected === name ? 'page' : undefined}>{name}<span>{count}</span></a>)}
