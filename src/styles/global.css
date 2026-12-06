@@ -22,7 +22,7 @@
   --line: #3c3c3c;
   --accent: #dedede;
   --accent-soft: #353535;
-  --code-toolbar-bg: #353535;
+  --code-toolbar-bg: var(--soft);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -192,6 +192,7 @@ site-search label { display: block; font-size: 14px; margin-bottom: 6px; }
 .post-navigation span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .post-navigation a { font-size: 14px; }
 .about-prose { max-width: 900px; }
+:root[data-theme="dark"] .prose pre { --shiki-dark-bg: var(--surface) !important; background-color: var(--surface) !important; }
 :root[data-theme="dark"] .astro-code, :root[data-theme="dark"] .astro-code span { color: var(--shiki-dark) !important; background-color: var(--shiki-dark-bg) !important; }
 @media (max-width: 1328px) {
   .site-main, .site-footer, .header-search-results { margin-left: 24px; margin-right: 24px; }
