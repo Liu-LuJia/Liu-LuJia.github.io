@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
@@ -12,7 +11,7 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   let exchanges=0, identities=0;
   const mf=new Miniflare({
     modules:true, compatibilityDate:'2025-06-01',
-    scriptPath:fileURLToPath(new URL('../index.mjs',import.meta.url)),
+    script:await readFile(new URL('../index.mjs',import.meta.url),'utf8'),
     d1Databases:['AUTH_DB'],log:new Log(LogLevel.NONE),
     bindings:{BLOG_URL:blog,GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'test-app',GITHUB_CLIENT_SECRET:'test-only'},
     outboundService:async request => {
