@@ -1,17 +1,16 @@
 ---
-interface Props { id: string; query?: string; }
-const { id, query = '' } = Astro.props;
+interface Props { id: string; query?: string; inline?: boolean; }
+const { id, query = '', inline = false } = Astro.props;
 ---
-<site-search>
+<site-search class:list={{ 'header-search': inline }} data-inline={inline ? '' : undefined} data-results-id={inline ? 'header-search-results' : undefined}>
   <form role="search">
-    <label for={`${id}-input`}>搜索文章</label>
+    <label class:list={{ 'sr-only': inline }} for={`${id}-input`}>搜索文章</label>
     <div class="search-box">
-      <input id={`${id}-input`} type="search" name="q" value={query} placeholder="标题、标签或正文关键词" autocomplete="off" maxlength="200" />
-      <button type="submit">搜索</button>
+      <input id={`${id}-input`} type="search" name="q" value={query} placeholder={inline ? '搜索文章' : '标题、标签或正文关键词'} autocomplete="off" maxlength="200" hidden={inline} />
+      {inline ? <button type="button" class="icon-button" data-toggle-search aria-label="展开搜索" aria-controls={`${id}-input`} aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button> : <button type="submit">搜索</button>}
     </div>
   </form>
-  <p class="search-status" role="status" aria-live="polite">请输入关键词。</p>
-  <div class="search-results"></div>
+  {!inline && <><p class="search-status" role="status" aria-live="polite">请输入关键词。</p><div class="search-results"></div></>}
 </site-search>
 <script>
   import { searchPosts } from '../lib/search.mjs';
@@ -30,16 +29,45 @@ const { id, query = '' } = Astro.props;
       this.dataset.ready = 'true';
       const input = this.querySelector<HTMLInputElement>('input')!;
       const form = this.querySelector<HTMLFormElement>('form')!;
-      const results = this.querySelector<HTMLDivElement>('.search-results')!;
-      const status = this.querySelector<HTMLParagraphElement>('.search-status')!;
+      const inline = this.hasAttribute('data-inline');
+      const output = inline ? document.getElementById(this.dataset.resultsId!)! : this;
+      const results = output.querySelector<HTMLDivElement>('.search-results')!;
+      const status = output.querySelector<HTMLParagraphElement>('.search-status')!;
+      const toggle = this.querySelector<HTMLButtonElement>('[data-toggle-search]');
+      let returnScroll = 0;
       let request = 0;
       let timer: ReturnType<typeof setTimeout>;
       let composing = false;
+      function closeSearch() {
+        ++request; clearTimeout(timer);
+        input.value = ''; input.hidden = true; output.hidden = true;
+        results.replaceChildren();
+        toggle?.setAttribute('aria-expanded', 'false');
+        toggle?.setAttribute('aria-label', '展开搜索');
+        toggle?.focus({ preventScroll: true });
+        window.scrollTo({ top: returnScroll, behavior: 'instant' });
+      }
+      toggle?.addEventListener('click', () => {
+        if (!input.hidden) { closeSearch(); return; }
+        returnScroll = window.scrollY;
+        input.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.setAttribute('aria-label', '收起搜索');
+        input.focus({ preventScroll: true });
+      });
+      if (inline) {
+        input.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } });
+        output.querySelector('[data-clear-search]')?.addEventListener('click', closeSearch);
+      }
       async function search() {
         const current = ++request;
         const query = input.value.trim().slice(0, 200);
         results.replaceChildren();
-        if (!query) { status.textContent = '请输入关键词。'; return; }
+        if (!query) { status.textContent = '请输入关键词。'; if (inline) output.hidden = true; return; }
+        if (inline && output.hidden) {
+          output.hidden = false;
+          output.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
         status.textContent = '正在查找…';
         try {
           const posts = await loadIndex();

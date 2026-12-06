@@ -64,6 +64,13 @@ test('home preserves chronological order, archive filters categories, tags expos
     assert.ok(position > archivePosition, 'All archive articles must follow publication order');
     archivePosition = position;
   }
-  assert.match(archive, /aria-controls="site-search-dialog"/);
-  assert.match(archive, /<dialog[^>]*id="site-search-dialog"/);
+  assert.match(archive, /aria-controls="header-search-input"/);
+  assert.doesNotMatch(archive, /<dialog/);
+  assert.match(home, /id="sort-posts"/);
+  for (const post of posts) {
+    const article = await readFile(path.join(root, decodeURIComponent(post.url), 'index.html'), 'utf8');
+    assert.doesNotMatch(article, /class="site-header"/);
+    assert.match(article, /id="article-back"/);
+    assert.match(article, /class="article-meta-row"/);
+  }
 });

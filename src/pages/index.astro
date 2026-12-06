@@ -5,9 +5,30 @@ import { getPosts } from '../lib/content';
 const posts = await getPosts();
 ---
 <Base>
-  <div class="page-toolbar"><h1>文章</h1><span class="muted">共 {posts.length} 篇</span><span class="toolbar-end">按时间倒序</span></div>
-  <section class="post-list bordered-list" aria-label="按时间排序的文章">
+  <div class="page-toolbar"><h1>文章</h1><span class="muted">共 {posts.length} 篇</span><button id="sort-posts" type="button" class="icon-button toolbar-end sort-button" aria-label="当前按时间倒序，点击切换为正序" title="切换为正序" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h4"/><path class="sort-arrow" d="M19 4v16m-4-4 4 4 4-4"/></svg></button><span class="sr-only" id="sort-status" role="status" aria-live="polite"></span></div>
+  <section id="home-posts" class="post-list bordered-list" aria-label="按时间排序的文章">
     {posts.map((post) => <PostCard post={post} />)}
     {!posts.length && <p class="empty-state">暂无文章。</p>}
   </section>
+  <script>
+    const list = document.querySelector<HTMLElement>('#home-posts')!;
+    const button = document.querySelector<HTMLButtonElement>('#sort-posts')!;
+    const status = document.querySelector<HTMLElement>('#sort-status')!;
+    const descending = [...list.querySelectorAll<HTMLElement>(':scope > article')];
+    let ascending = false;
+    function applyOrder(announce = false) {
+      for (const article of ascending ? [...descending].reverse() : descending) list.append(article);
+      button.setAttribute('aria-pressed', String(ascending));
+      button.setAttribute('aria-label', `当前按时间${ascending ? '正序' : '倒序'}，点击切换为${ascending ? '倒序' : '正序'}`);
+      button.title = `切换为${ascending ? '倒序' : '正序'}`;
+      button.classList.toggle('ascending', ascending);
+      if (announce) status.textContent = `已按时间${ascending ? '正序' : '倒序'}排列`;
+    }
+    try { ascending = localStorage.getItem('post-order') === 'asc'; } catch {}
+    applyOrder();
+    button.addEventListener('click', () => {
+      ascending = !ascending; applyOrder(true);
+      try { localStorage.setItem('post-order', ascending ? 'asc' : 'desc'); } catch {}
+    });
+  </script>
 </Base>

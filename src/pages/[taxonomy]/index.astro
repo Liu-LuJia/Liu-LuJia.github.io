@@ -9,7 +9,7 @@ const groups = groupTags(items);
 const alphabet = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
 ---
 <Base title="标签">
-  <div class="page-toolbar"><h1>标签</h1><span class="muted">共 {items.length} 个</span></div>
+  <h1 class="sr-only">标签</h1>
   <div class="tag-directory">
     <div class="tag-groups">
       {groups.map((group) => <section class="tag-group" id={group.id} aria-labelledby={`${group.id}-heading`}>
