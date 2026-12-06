@@ -1,4 +1,17 @@
 ---
 import Base from '../../layouts/Base.astro';
 ---
-<Base title="作者空间" noindex><div class="page-heading"><p class="eyebrow">AUTHOR SPACE</p><h1>作者空间，正在准备中。</h1><p>在线编辑尚未开放。当前请在 GitHub 仓库中管理 Markdown 文章。</p><a class="button-link" href="https://github.com/Liu-LuJia/Liu-LuJia.github.io/tree/main/src/content/blog">前往文章目录</a></div></Base>
+<Base title="作者空间" noindex>
+  <div class="page-heading">
+    <h1>作者空间</h1>
+    <p id="author-notice" role="status">使用 GitHub 作者账号登录。</p>
+    <form method="post" action="https://blog-api.liulujia.workers.dev/v2/login" id="author-login">
+      <input type="hidden" name="display" />
+      <button type="submit" class="button-link">使用 GitHub 登录</button>
+    </form>
+    <div id="author-tools" hidden>
+      <a class="button-link" href="https://blog-api.liulujia.workers.dev/v2/author">进入作者管理</a>
+    </div>
+    <noscript>请启用 JavaScript 进行登录。</noscript>
+  </div>
+</Base>

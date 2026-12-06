@@ -1,30 +1,38 @@
-# V2 作者功能边界
+# V2.1 作者登录与权限管理
 
-V1 是公开静态站点。`/admin/` 仅为说明页，不进行身份认证，不写入仓库，也不读取令牌。隐藏地址不是安全措施。
+博客入口为 https://liu-lujia.github.io/admin/ 。GitHub Pages 托管界面，blog-api Worker 负责 GitHub OAuth、身份验证和管理权限，D1 保存短期授权流程与会话。Worker 为独立服务，Pages 工作流仅发布博客。
 
-## 建议的服务边界
+## 在现有 Cloudflare Worker 上启用
 
-1. 浏览器访问独立的认证服务（例如 Cloudflare Worker）。
-2. 服务端实现 GitHub OAuth：验证随机 state、使用精确回调地址，按所用 OAuth 流程支持情况启用 PKCE。
-3. 服务端根据 GitHub 不可变的数值用户 ID 进行作者白名单授权；不能仅检查用户名或仓库是否公开。
-4. 服务端发放短期会话，使用 Secure、HttpOnly、合适的 SameSite cookie；跨站部署时先设计同源代理或显式 CSRF 防护，不把访问令牌交给前端保存。
-5. 每次写入都在服务端重新检查会话、作者授权、CSRF/Origin、请求大小、速率限制和输入格式。
-6. GitHub App/令牌只存服务端密钥存储，权限仅覆盖目标仓库的必要内容操作。令牌不得进入 `PUBLIC_*`、静态输出、localStorage 或公开仓库。
+1. 在 Cloudflare 控制台打开现有的 **blog-api**，记下当前部署版本，方便回滚。确认操作的是生产环境。
+2. 进入 **Storage & databases → D1 SQL database**，创建数据库，例如 `blog-auth-v21`。打开该库的 Console，依次执行 [worker/schema.sql](../worker/schema.sql) 的全部 SQL。再次执行也是安全的。确认存在 `oauth_attempt`、`author_session` 两张表。
+3. 回到 **Workers & Pages → blog-api → Bindings → Add binding → D1 database**。变量名填 **AUTH_DB**，选择上一步的数据库，保存。
+4. 在 **Settings → Variables and Secrets** 核对原有生产环境配置。保留已有值，`GITHUB_CLIENT_SECRET` 类型必须为 **Secret**，`GITHUB_CLIENT_ID` 使用该 OAuth App 的 ID，`GITHUB_OWNER` 为 `Liu-LuJia`，`BLOG_URL` 为 `https://liu-lujia.github.io`。四个变量加 D1 绑定即可，无需新增签名密钥或 GitHub 个人令牌。
+5. 在 GitHub 的 OAuth App 设置中确认回调地址完整匹配 `https://blog-api.liulujia.workers.dev/auth/callback`。若之前为同一应用授予过仓库权限，可先在 GitHub Settings → Applications → Authorized OAuth Apps 中撤销旧授权，再登录。新版只接受 `read:user`。
+6. Worker 的 **Edit code** 中，将入口模块整体替换为 [worker/index.mjs](../worker/index.mjs) 的完整内容，保留 ES module 的 `export default`，点击 **Deploy**。这会移除旧演示路由。保持 workers.dev 生产地址启用。避免配置记录 Cookie、Authorization、回调查询串或上游响应正文的自定义日志。
+7. 用未登录窗口直接访问 Worker 的 `/v2/session`，预期为 HTTP 401 和 `unauthorized`。404 表示仍是旧路由，503 和 `configuration` 表示需要检查绑定及环境变量。若使用 Cloudflare Access 或重定向规则，确保它们允许博客访问 `/v2/display` 以及浏览器顶层访问登录、回调和管理路径。
+8. 在桌面和手机浏览器分别打开博客 `/admin/`，用作者账号登录。授权后应自动回到博客作者页，点击“进入作者管理”。返回公开列表应能看到作者管理入口。退出时在 Worker 管理页点“退出登录”，应回到博客，直接打开 Worker 管理页也应要求登录。用普通账号授权应得到 403；启用阻止第三方 Cookie 后重复作者流程。
 
-## 内容 API 约束
+## 会话和跨域行为
 
-类型草案见 `src/admin/contracts.ts`。服务端应限制可写路径为 `src/content/blog/*.md` 和受约束的图片目录，拒绝路径穿越、工作流修改和任意文件写入。Markdown 来源限经过授权的作者；公开投稿需增加内容净化与审核。
+- 全程使用当前标签页的顶层导航。Worker 使用 Secure、HttpOnly、SameSite=Lax、Path=/ 的 `__Host-` Cookie，没有 Domain 属性。10 分钟 OAuth 流程同时校验 state、发起浏览器的随机 Cookie 和 PKCE S256。回调通过一条 D1 DELETE … RETURNING 原子消费，仅允许一次。
+- GitHub code 仅在标准 OAuth 回调中短暂出现。Worker 用 POST 正文交换 GitHub Token，在服务端内存中调用 GitHub /user，并校验固定账号 ID **191879330** 与登录名。Token 不返回给浏览器，也不写入数据库。GitHub 的 client secret 由 Cloudflare Secret 保管。
+- 作者会话为随机 256 位标识，D1 仅存其哈希和到期时间。绝对有效期一小时，每次访问管理页、会话 API 和编辑能力 API 均查库校验。退出需要同源 POST 并即时删除记录。到期立即失效，过期记录在后续登录时清理。
+- Pages 本地仅保存一个随机的**显示编号**。唯一允许博客跨域读取的接口用该编号返回菜单是否可见及到期时间。该编号不是会话凭据，复制它最多能显示一个菜单，不能获取身份详情、进入管理页、退出或写文章。页面恢复前台时会更新菜单，持续打开的页面也会复查。被禁用的站点存储会影响显示编号和自动返回体验。
+- Worker 私有 API 不开放跨域读取。Pages 发起状态查询时使用 `credentials: omit`；真正的管理页面位于 Worker，浏览器在顶层发送第一方 Cookie。错误响应不含 Token 或上游错误详情。
 
-更新采用 blob SHA 乐观锁；出现 409 冲突时展示差异，由作者处理，不能无条件覆盖。成功返回提交 SHA，前端根据实际 Actions 结果展示发布状态，不能把「提交成功」当作「已上线」。
+## 接口与后续编辑器
 
-## 草稿与隐私
+| 方法 | Worker 路径 | 用途 |
+| --- | --- | --- |
+| POST | /v2/login | 仅允许博客 Origin 提交表单，发起授权 |
+| GET | /auth/callback | 校验授权并返回固定博客地址 |
+| POST | /v2/display | 仅博客 Origin，显示状态，不能用于权限判断 |
+| GET | /v2/author | 受保护的管理页，提供退出按钮 |
+| GET | /v2/session | 同源作者会话和到期时间 |
+| GET | /v2/editor/capabilities | 受保护，编辑和发布均为 false |
+| POST | /v2/logout | 同源校验、撤销会话、清除 Cookie、返回博客 |
 
-`draft: true` 和未来日期仅阻止内容进入网站输出，不让 GitHub 公开仓库变私密。真正的私人笔记、云端草稿和自动保存必须放在私有仓库或私有数据库中。V1 不实现定时发布；未来日期文章需在日期到达后重新触发构建。
+本版没有文章写入路由、仓库授权或发布令牌。后续编辑器需使用服务端作者校验、Origin/CSRF 保护、限定文件路径和基于 blob SHA 的并发控制。`src/admin/contracts.ts` 中的写入类型只是后续设计。
 
-## V2 上线前验证
-
-- 未登录和非白名单用户无法读写作者 API。
-- 登录回调拒绝无效 state，退出使会话失效。
-- CSRF、路径穿越、超大内容和越权请求均被拒绝。
-- 并发修改返回冲突；部署失败能明确显示。
-- 静态 HTML、JS、源码映射和日志都不含任何凭证。
+本地运行 `npm run verify`。其中 `tests/auth.test.mjs` 使用内存 SQLite 执行正式 schema 与查询，模拟 GitHub 换码与身份响应。生产绑定、真实 OAuth 授权和手机浏览器 Cookie 行为仍需按上述步骤验收。

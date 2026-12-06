@@ -1,6 +1,7 @@
-/** Future server API contract only. No runtime authentication is shipped in V1. */
+/** Worker GET /v2/session. Editor write contracts below are reserved. */
 export interface AuthorSession {
   githubUserId: number;
+  login: string;
   expiresAt: string;
 }
 export interface SavePostRequest {

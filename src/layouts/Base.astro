@@ -44,6 +44,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
         <a class="brand" href="/" aria-label="Lujia 博客首页"><span class="brand-mark">L.</span><span>Lujia<span class="brand-small"> / 个人博客</span></span></a>
         <nav aria-label="主导航">{nav.map(([href, label]) => <a href={href} aria-current={(href === '/' ? Astro.url.pathname === '/' : Astro.url.pathname.startsWith(href)) ? 'page' : undefined}>{label}</a>)}</nav>
         <div class="header-actions">
+          <span data-author-menu hidden></span>
           <SearchBox id="header-search" inline />
           <button class="icon-button" id="theme-toggle" aria-label="切换深色模式" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg></button>
         </div>
@@ -56,6 +57,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     <main id="main" class="site-main" tabindex="-1"><slot /></main>
     {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss.xml">RSS</a><a href={site.github}>GitHub</a></div></footer>}
     <script>
+      import "../admin/client";
       const button = document.querySelector<HTMLButtonElement>('#theme-toggle');
       const sync = () => {
         const dark = document.documentElement.dataset.theme === 'dark';

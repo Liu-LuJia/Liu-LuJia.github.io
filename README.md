@@ -1,4 +1,4 @@
-# Lujia 的个人博客 · V1.0
+# Lujia 的个人博客 · V2.1
 
 Astro 静态博客，部署到 <https://liu-lujia.github.io>。
 
@@ -38,9 +38,9 @@ npm run preview
 
 工作流 `.github/workflows/deploy.yml` 在 PR 上只构建和测试，在 `main` 推送及手动运行时部署。无需个人访问令牌；使用 GitHub 自动提供的最小权限工作流令牌。
 
-## 后续作者功能
+## 作者登录
 
-`/admin/` 是未启用的作者说明页，无登录表单或客户端认证。`src/admin/contracts.ts` 预留服务类型，安全设计见 `docs/admin-architecture.md`。V2 再实现独立服务端 OAuth、作者授权和在线编辑。
+`/admin/` 是隐藏的作者登录页。GitHub OAuth、第一方会话、仅作者可访问的管理页和退出功能由 Cloudflare Worker 提供。启用步骤、完整 Worker 和 D1 初始化 SQL 见 [作者服务部署说明](docs/admin-architecture.md)。文章编辑暂未开放。
 
 ## 官方参考
 
