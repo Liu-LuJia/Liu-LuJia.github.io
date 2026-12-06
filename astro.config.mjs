@@ -9,7 +9,7 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'always',
   compressHTML: true,
-  integrations: [sitemap({ filter: (page) => !/\/(admin|404)\/?$/.test(page) })],
+  integrations: [sitemap({ filter: (page) => !/\/(admin|404)\/?$/.test(page) && !page.includes('/categories/') })],
   markdown: {
     processor: unified({
       remarkPlugins: [remarkMath],

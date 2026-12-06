@@ -8,7 +8,7 @@ export async function getPosts(): Promise<Post[]> {
     .sort((a, b) => b.data.date.getTime() - a.data.date.getTime() || a.id.localeCompare(b.id));
 }
 export const postUrl = (post: Post) => `/posts/${post.id.split('/').map(encodeURIComponent).join('/')}/`;
-export const taxonomyUrl = (kind: 'tags' | 'categories', name: string) => `/${kind}/${encodeURIComponent(name)}/`;
+export const taxonomyUrl = (kind: 'tags' | 'categories', name: string) => `/${kind === 'categories' ? 'archive' : kind}/${encodeURIComponent(name)}/`;
 export const formatDate = (date: Date) => new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai',
 }).format(date).replaceAll('/', '.');

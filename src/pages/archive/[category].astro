@@ -1,0 +1,11 @@
+---
+import Base from '../../layouts/Base.astro';
+import Archive from '../../components/Archive.astro';
+import { getPosts, getTaxonomy } from '../../lib/content';
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return getTaxonomy(posts, 'categories').map(([category]) => ({ params: { category }, props: { posts, category } }));
+}
+const { posts, category } = Astro.props;
+---
+<Base title={`归档 · ${category}`}><Archive posts={posts} selected={category} /></Base>

@@ -4,7 +4,7 @@ Astro 静态博客，部署到 <https://liu-lujia.github.io>。
 
 ## 已实现
 
-响应式首页、Markdown 文章、分类、标签、归档、中文全文搜索、系统/手动深浅色模式、文章目录、代码高亮和复制、KaTeX 公式、RSS、站点地图、404 和基础 SEO。示例文章已明确标记。
+灰色浅色/深色主题与紧凑布局。首页按时间倒序显示全部文章，归档页按分类分组并提供「全部 / 各分类」切换；标签页按英文/拼音首字母分组，显示文章数及 A–Z 索引。另有 Markdown、中文全文搜索、文章目录、代码高亮和复制、KaTeX 公式、RSS、站点地图、404 和基础 SEO。示例文章已明确标记。
 
 ## 本地开发
 
@@ -23,14 +23,14 @@ npm run preview
 
 1. 复制 `docs/post-template.md` 到 `src/content/blog/英文短名称.md`。
 2. 修改 `title`、`description`、`date`、`category` 和 `tags`，正文从 `##` 开始。
-3. 完成后将 `draft` 改为 `false`。`featured: true` 可推荐到首页；多个推荐时显示日期最新的一篇。
+3. 完成后将 `draft` 改为 `false`。首页严格按日期倒序，`featured` 为保留字段，不改变顺序。
 4. 提交到 `main`。Actions 验证通过后自动发布。
 
 图片放在 `public/images/`，正文使用 `![说明](/images/文件名.png)`。公式使用 `$...$` 或 `$$...$$`，代码围栏后填写语言名。
 
 草稿和未来日期文章不会出现在公开输出、搜索、RSS 或标签中，但**公开仓库中的源文件依然公开**。不要保存秘密或私人草稿。未来日期不会自动触发构建，到期后需重新运行工作流。
 
-`src/config.ts` 修改博客名称和简介，`src/pages/about.astro` 修改关于页，`src/styles/global.css` 调整样式。首页简介在 `src/pages/index.astro`。
+`src/config.ts` 修改博客名称和简介，`src/pages/about.astro` 修改关于页，`src/styles/global.css` 调整样式。分类和标签根据文章自动生成，旧 `/categories/` 链接会转到归档。
 
 ## GitHub Pages
 

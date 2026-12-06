@@ -7,5 +7,6 @@ export async function getStaticPaths() {
   return (['tags', 'categories'] as const).flatMap((kind) => getTaxonomy(posts, kind).map(([name]) => ({ params: { taxonomy: kind, name }, props: { name, kind, posts: posts.filter((post) => kind === 'tags' ? post.data.tags.includes(name) : post.data.category === name) } })));
 }
 const { name, kind, posts } = Astro.props;
+if (kind === 'categories') return Astro.redirect(`/archive/${encodeURIComponent(name)}/`, 301);
 ---
-<Base title={`${kind === 'tags' ? '标签' : '分类'}：${name}`}><div class="page-heading"><a class="back-link" href={`/${kind}/`}>全部{kind === 'tags' ? '标签' : '分类'}</a><h1>{kind === 'tags' ? '# ' : ''}{name}</h1><p>这里有 {posts.length} 篇相关记录。</p></div><div class="post-list">{posts.map((post) => <PostCard post={post} />)}</div></Base>
+<Base title={`标签：${name}`}><div class="page-toolbar"><a class="back-link" href="/tags/">标签</a><span class="muted">/</span><h1>{name}</h1><span class="muted">共 {posts.length} 篇</span></div><div class="post-list bordered-list">{posts.map((post) => <PostCard post={post} />)}</div></Base>

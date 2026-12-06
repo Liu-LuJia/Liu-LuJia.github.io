@@ -5,7 +5,7 @@ interface Props { title?: string; description?: string; noindex?: boolean; artic
 const { title, description = site.description, noindex = false, article = false, date } = Astro.props;
 const fullTitle = title ? `${title} · ${site.title}` : site.title;
 const canonical = new URL(Astro.url.pathname, site.url);
-const nav = [['/', '首页'], ['/archive/', '归档'], ['/categories/', '分类'], ['/tags/', '标签'], ['/about/', '关于']];
+const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/about/', '关于']];
 ---
 <!doctype html>
 <html lang="zh-CN">
@@ -49,7 +49,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/categories/', '分类'
       </div>
     </header>
     <main id="main" class="site-main" tabindex="-1"><slot /></main>
-    <footer class="site-footer"><div><strong>Lujia.</strong><span>记录，让思考有迹可循。</span></div><div><span>© {new Date().getFullYear()} {site.author}</span><a href="/rss.xml">RSS 订阅</a><a href={site.github}>GitHub</a></div></footer>
+    <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss.xml">RSS</a><a href={site.github}>GitHub</a></div></footer>
     <script>
       const button = document.querySelector<HTMLButtonElement>('#theme-toggle');
       const sync = () => {

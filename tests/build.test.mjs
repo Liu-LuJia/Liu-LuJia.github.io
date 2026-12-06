@@ -35,3 +35,26 @@ test('every local HTML link, image, script, stylesheet and anchor resolves', asy
     }
   }
 });
+
+test('home preserves chronological order, archive filters categories, tags expose index', async () => {
+  const posts = JSON.parse(await readFile(path.join(root, 'search-index.json'), 'utf8'));
+  const home = await readFile(path.join(root, 'index.html'), 'utf8');
+  assert.doesNotMatch(home, /最近的记录|写给未来的自己|记录，让思考有迹可循/);
+  let previous = -1;
+  for (const post of posts) {
+    const position = home.indexOf(`href="${post.url}"`);
+    assert.ok(position > previous, 'Home must contain all posts in publication order');
+    previous = position;
+  }
+  for (const category of new Set(posts.map((post) => post.category))) {
+    const html = await readFile(path.join(root, 'archive', category, 'index.html'), 'utf8');
+    for (const post of posts) {
+      assert.equal(html.includes(`href="${post.url}"`), post.category === category, 'Category must show only matching articles');
+    }
+    assert.match(html, /aria-label="按分类筛选文章"/);
+  }
+  const tags = await readFile(path.join(root, 'tags/index.html'), 'utf8');
+  assert.match(tags, /aria-label="标签首字母索引"/);
+  const archive = await readFile(path.join(root, 'archive/index.html'), 'utf8');
+  assert.doesNotMatch(archive, /THE ARCHIVE|时间里的记录/);
+});

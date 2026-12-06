@@ -1,18 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 import PostCard from '../components/PostCard.astro';
-import { getPosts, getTaxonomy, taxonomyUrl } from '../lib/content';
+import { getPosts } from '../lib/content';
 const posts = await getPosts();
-const categories = getTaxonomy(posts, 'categories');
-const tags = getTaxonomy(posts, 'tags');
-const featured = posts.find((post) => post.data.featured) ?? posts[0];
-const recent = posts.filter((post) => post.id !== featured?.id).slice(0, 6);
 ---
 <Base>
-  <section class="hero">
-    <div><p class="eyebrow">NOTES & THOUGHTS</p><h1>保持好奇，<br/>把思考<span class="accent">写下来。</span></h1><p class="hero-description">记录学习、技术与生活。<br/>把遇见的问题，写成下一次出发的线索。</p><a class="text-link" href="/archive/">浏览全部文章 <span class="count">{posts.length}</span></a></div>
-    <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><span class="art-plus plus-one">+</span><span class="art-plus plus-two">+</span><div class="note-sheet"><span class="note-caption">A SPACE TO THINK</span><span class="note-title">Hello,<br/><i>curiosity.</i></span><span class="note-line"></span><span class="note-line short"></span><span class="note-code">&lt; learn · build · write /&gt;</span></div><span class="art-label">THINK. WRITE. REPEAT.</span></div>
+  <div class="page-toolbar"><h1>文章</h1><span class="muted">共 {posts.length} 篇</span><span class="toolbar-end">按时间倒序</span></div>
+  <section class="post-list bordered-list" aria-label="按时间排序的文章">
+    {posts.map((post) => <PostCard post={post} />)}
+    {!posts.length && <p class="empty-state">暂无文章。</p>}
   </section>
-  <div class="home-grid"><section aria-label="文章列表"><div class="section-heading"><h2>最近的记录</h2><span>慢慢积累，常常回看</span></div>{featured && <PostCard post={featured} featured />}{recent.map((post) => <PostCard post={post} />)}{!posts.length && <p class="empty-state">第一篇记录，即将开始。</p>}<a class="archive-link" href="/archive/">查看全部归档</a></section>
-  <aside class="sidebar"><section class="profile"><span class="avatar">L.</span><h2>你好，我是 Lujia</h2><p>这里存放学习的片段、技术的探索，和生活中值得记住的小事。</p><a class="text-link" href="/about/">关于这个博客</a></section><section><div class="section-heading"><h2>文章分类</h2><span>{categories.length}</span></div><ul class="category-list">{categories.map(([name, count]) => <li><a href={taxonomyUrl('categories', name)}>{name}<span>{count}</span></a></li>)}</ul></section><section><div class="section-heading"><h2>标签随行</h2></div><div class="tag-cloud">{tags.map(([name]) => <a href={taxonomyUrl('tags', name)}># {name}</a>)}</div></section><div class="sidebar-note"><span>写给未来的自己</span><p>不必等到完全想清楚。<br/>记录本身，也是思考的一部分。</p></div></aside></div>
 </Base>

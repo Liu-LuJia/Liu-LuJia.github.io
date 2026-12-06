@@ -21,6 +21,7 @@
     "@astrojs/sitemap": "3.7.7",
     "astro": "7.4.14",
     "katex": "0.19.1",
+    "pinyin-pro": "3.29.5",
     "rehype-katex": "7.0.1",
     "remark-math": "6.0.0"
   },

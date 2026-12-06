@@ -1,0 +1,24 @@
+---
+import { type Post, getTaxonomy, taxonomyUrl, postUrl, formatDate } from '../lib/content';
+interface Props { posts: Post[]; selected?: string; }
+const { posts, selected } = Astro.props;
+const categories = getTaxonomy(posts, 'categories').sort((a, b) => a[0].localeCompare(b[0], 'zh-CN'));
+const shown = selected ? posts.filter((post) => post.data.category === selected) : posts;
+const groups = selected ? categories.filter(([name]) => name === selected) : categories;
+---
+<div class="page-toolbar"><h1>归档</h1><span class="muted">共 {shown.length} 篇</span></div>
+<nav class="category-tabs" aria-label="按分类筛选文章">
+  <a href="/archive/" aria-current={!selected ? 'page' : undefined}>全部<span>{posts.length}</span></a>
+  {categories.map(([name, count]) => <a href={taxonomyUrl('categories', name)} aria-current={selected === name ? 'page' : undefined}>{name}<span>{count}</span></a>)}
+</nav>
+<div class="category-archive">
+  {groups.map(([name, count]) => <section class="archive-group" aria-label={name}>
+    <div class="group-toolbar"><h2>{name}</h2><span>{count} 篇</span></div>
+    <ul>{shown.filter((post) => post.data.category === name).map((post) => <li>
+      <svg class="file-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M9.5 1.5h-6v13h9v-10z"/><path d="M9.5 1.5v3h3"/></svg>
+      <a href={postUrl(post)}>{post.data.title}</a>
+      <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+    </li>)}</ul>
+  </section>)}
+  {!shown.length && <p class="empty-state">暂无文章。</p>}
+</div>

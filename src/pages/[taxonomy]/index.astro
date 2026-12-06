@@ -1,10 +1,28 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { getPosts, getTaxonomy, taxonomyUrl } from '../../lib/content';
+import { groupTags } from '../../lib/tag-index.mjs';
 export function getStaticPaths() { return ['tags', 'categories'].map((taxonomy) => ({ params: { taxonomy } })); }
-const kind = Astro.params.taxonomy as 'tags' | 'categories';
-const isTags = kind === 'tags';
-const items = getTaxonomy(await getPosts(), kind);
-const title = isTags ? '标签' : '分类';
+if (Astro.params.taxonomy === 'categories') return Astro.redirect('/archive/', 301);
+const items = getTaxonomy(await getPosts(), 'tags');
+const groups = groupTags(items);
+const alphabet = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
 ---
-<Base title={title}><div class="page-heading"><p class="eyebrow">{isTags ? 'FIND A CONNECTION' : 'EXPLORE BY TOPIC'}</p><h1>{isTags ? '沿着兴趣，继续阅读' : '给每一种好奇，留个位置'}</h1><p>按{title}探索文章，找到你感兴趣的记录。</p></div><div class="taxonomy-grid">{items.map(([name, count]) => <a href={taxonomyUrl(kind, name)}><span>{isTags ? '# ' : ''}{name}</span><span>{count} 篇文章</span></a>)}</div>{!items.length && <p class="empty-state">发布文章后，{title}会自动出现在这里。</p>}</Base>
+<Base title="标签">
+  <div class="page-toolbar"><h1>标签</h1><span class="muted">共 {items.length} 个</span></div>
+  <div class="tag-directory">
+    <div class="tag-groups">
+      {groups.map((group) => <section class="tag-group" id={group.id} aria-labelledby={`${group.id}-heading`}>
+        <h2 id={`${group.id}-heading`}>{group.initial}</h2>
+        <div class="tag-pills">{group.tags.map(({ name, count }) => <a href={taxonomyUrl('tags', name)}><span>{name}</span><span class="tag-count">{count}</span></a>)}</div>
+      </section>)}
+      {!items.length && <p class="empty-state">暂无标签。</p>}
+    </div>
+    <nav class="alphabet-index" aria-label="标签首字母索引">
+      {alphabet.map((letter) => {
+        const group = groups.find((entry) => entry.initial === letter);
+        return group ? <a href={`#${group.id}`} aria-label={`跳到 ${letter}`}>{letter}</a> : <span aria-hidden="true">{letter}</span>;
+      })}
+    </nav>
+  </div>
+</Base>
