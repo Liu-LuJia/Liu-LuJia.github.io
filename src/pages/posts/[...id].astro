@@ -52,6 +52,15 @@ const toc = headings.filter((heading) => heading.depth === 2 || heading.depth ==
     </article>
     {toc.length > 0 && <aside class="desktop-toc"><div class="toc-inner"><h2>本文目录</h2><ArticleToc headings={toc} /></div></aside>}
   </div>
+  <template id="code-block-toolbar">
+    <div class="code-toolbar">
+      <span class="code-language" hidden></span>
+      <span class="code-copy-status" role="status"></span>
+      <button class="icon-button copy-code" type="button" aria-label="复制代码块" title="复制代码">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+      </button>
+    </div>
+  </template>
   <script>
     const listingPath = /^\/(?:archive(?:\/[^/]+)?|tags(?:\/[^/]+)?|search|about)\/?$/;
     function getListing(value: string | null) {
@@ -96,17 +105,38 @@ const toc = headings.filter((heading) => heading.depth === 2 || heading.depth ==
       copyStatusTimer = setTimeout(() => { copyStatus.textContent = ''; }, 2500);
     });
 
-    document.querySelectorAll<HTMLPreElement>('.prose pre').forEach((pre) => {
-      const button = document.createElement('button');
-      button.className = 'copy-code'; button.textContent = '复制代码';
-      button.setAttribute('aria-label', '复制代码块');
+    const toolbarTemplate = document.querySelector<HTMLTemplateElement>('#code-block-toolbar')!;
+    document.querySelectorAll<HTMLPreElement>('#article-body pre').forEach((pre) => {
+      const code = pre.querySelector('code');
+      if (!code) return;
+
+      const toolbar = toolbarTemplate.content.cloneNode(true) as DocumentFragment;
+      const language = toolbar.querySelector<HTMLElement>('.code-language')!;
+      const label = pre.dataset.language?.trim()
+        ?? [...code.classList].find((token) => token.startsWith('language-'))?.slice(9);
+      if (label && label !== 'plaintext') {
+        language.textContent = label;
+        language.hidden = false;
+      }
+
+      const button = toolbar.querySelector<HTMLButtonElement>('.copy-code')!;
+      const status = toolbar.querySelector<HTMLElement>('.code-copy-status')!;
+      let statusTimer: ReturnType<typeof setTimeout>;
       button.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(pre.querySelector('code')?.textContent ?? ''); button.textContent = '已复制'; }
-        catch { button.textContent = '请手动选择复制'; }
-        setTimeout(() => { button.textContent = '复制代码'; }, 2000);
+        clearTimeout(statusTimer);
+        try {
+          await navigator.clipboard.writeText(code.textContent ?? '');
+          status.textContent = '已复制';
+        } catch {
+          status.textContent = '请手动选择复制';
+        }
+        statusTimer = setTimeout(() => { status.textContent = ''; }, 2000);
       });
-      const wrapper = document.createElement('div'); wrapper.className = 'code-wrapper';
-      pre.before(wrapper); wrapper.append(button, pre);
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'code-wrapper';
+      pre.before(wrapper);
+      wrapper.append(toolbar, pre);
     });
   </script>
 </Base>
