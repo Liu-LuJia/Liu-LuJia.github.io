@@ -53,13 +53,30 @@ const toc = headings.filter((heading) => heading.depth === 2 || heading.depth ==
     {toc.length > 0 && <aside class="desktop-toc"><div class="toc-inner"><h2>本文目录</h2><ArticleToc headings={toc} /></div></aside>}
   </div>
   <script>
-    const back = document.querySelector<HTMLAnchorElement>('#article-back');
-    if (back && document.referrer) {
-      const previous = new URL(document.referrer);
-      const listing = /^\/(?:archive(?:\/[^/]+)?|tags(?:\/[^/]+)?|search|about)?\/?$/;
-      if (previous.origin === location.origin && listing.test(previous.pathname)) {
-        back.href = previous.href;
+    const listingPath = /^\/(?:archive(?:\/[^/]+)?|tags(?:\/[^/]+)?|search|about)\/?$/;
+    function getListing(value: string | null) {
+      if (!value) return;
+      try {
+        const url = new URL(value, location.origin);
+        if (url.origin === location.origin && (url.pathname === '/' || listingPath.test(url.pathname))) {
+          return url;
+        }
+      } catch {
+        return;
       }
+    }
+
+    const originPage = getListing(document.referrer)
+      ?? getListing(new URLSearchParams(location.search).get('from'));
+    const back = document.querySelector<HTMLAnchorElement>('#article-back');
+    if (back && originPage) {
+      const from = originPage.pathname + originPage.search + originPage.hash;
+      back.href = from;
+      document.querySelectorAll<HTMLAnchorElement>('.post-navigation a').forEach((link) => {
+        const next = new URL(link.href);
+        next.searchParams.set('from', from);
+        link.href = next.href;
+      });
     }
 
     const copyStatus = document.querySelector<HTMLElement>('#copy-article-status')!;
