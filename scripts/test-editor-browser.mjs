@@ -48,7 +48,7 @@ try {
       await page.locator('#undo').click();assert.equal(await page.locator('#body').inputValue(),markdown);
       await page.locator('#redo').click();assert.equal(await page.locator('#body').inputValue(),formatted);
       if(mobile){
-        assert.ok(await page.locator('#toolbar').evaluate(e=>e.scrollWidth>e.clientWidth && new Set([...e.children].map(b=>b.offsetTop)).size===1));
+        assert.ok(await page.locator('#toolbar').evaluate(e=>e.scrollWidth>e.clientWidth && new Set([...e.children].filter(b=>!b.hidden).map(b=>b.offsetTop)).size===1));
         const footer=page.locator('#workspace footer');
         const footerY=(await footer.boundingBox()).y;
         await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));
@@ -105,6 +105,14 @@ try {
       assert.deepEqual(f.writes.at(-1),{method:'PUT',id:'@about'});
       await page.locator('#back').click();await page.locator('#welcome').click();
       await page.locator('#body').fill('新的欢迎指引');
+      const backArrow=page.getByRole('button',{name:'返回文章列表',exact:true});
+      assert.equal(await backArrow.textContent(),'');
+      await page.getByRole('button',{name:'＋ 新增格子'}).click();
+      await page.keyboard.insertText('常用入口');
+      await page.getByRole('button',{name:'＋ 新增格子'}).click();
+      if(mobile)await page.locator('#preview-tab').click();
+      await page.waitForFunction(()=>document.querySelectorAll('#preview > hr').length===2);
+      assert.equal(await page.locator('#preview h2').first().textContent(),'常用入口');
       await page.locator('#back').click();
       page.once('dialog',d=>d.accept());await page.getByRole('button',{name:/发布草稿：欢迎来访/}).click();
       await page.waitForFunction(()=>document.getElementById('drafts').textContent==='暂无');

@@ -57,3 +57,6 @@ CREATE TABLE IF NOT EXISTS article_draft (
 - 本地执行 `npm run verify`。桌面和触控视口回归执行 `npm run test:editor-browser`，可用 `CHROME_PATH` 指向 Chromium 或 Edge。GitHub Actions 还会在 Linux workerd 上测试 D1、OAuth、编辑页和并发草稿保存。
 
 [GitHub App 安装令牌与权限](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [GitHub Contents API](https://docs.github.com/en/rest/repos/contents) · [Cloudflare Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+## 首页右栏的格子
+
+在「文章管理 → 页面 → 编辑首页欢迎栏」中，点正文工具栏的「＋ 新增格子」，替换已选中的标题，再填写正文。再次点击可继续往下添加。点「预览」查看分隔线，确认后点「发布」。也可以在两段内容之间空一行，单独写一行 `---`，再空一行开始下一格。格子的上下顺序与正文一致。

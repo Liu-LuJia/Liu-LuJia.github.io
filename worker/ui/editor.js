@@ -151,6 +151,8 @@ function display(slug,data) {
   clearTimeout(saveTimer);conflicted=false;doc={slug,revision:data.revision,baseSha:data.baseSha};
   el('slug').value=slug;
   const page=pages.get(slug);
+  el('add-cell').hidden=slug!=='@welcome';
+  el('preview-scroll').classList.toggle('welcome-preview',slug==='@welcome');
   for(const key of ['slug','date','category','tags'])el(key).parentElement.hidden=!!page;
   for(const key of ['eyebrow','note'])el(key).parentElement.hidden=!page;
   for(const [k,v] of Object.entries(data.fields)) if(['title','description','date','category','tags','body','eyebrow','note'].includes(k)) el(k).value=k==='tags'?v.join(', '):v;
@@ -211,6 +213,16 @@ for(const [name,left,right,sample] of formats){
   };el('toolbar').append(b);
 }
 el('edit-tab').onclick=()=>mode(false);el('preview-tab').onclick=()=>{renderPreview();mode(true);};
+el('add-cell').onclick=()=>{
+  if(busy || doc?.slug!=='@welcome')return;
+  const input=el('body'), end=input.value.length;
+  const prefix='\n\n---\n\n## ', title='新格子标题';
+  history.beforeEdit();
+  input.setRangeText(prefix+title+'\n\n在这里写内容。',end,end,'end');
+  input.focus();
+  input.setSelectionRange(end+prefix.length,end+prefix.length+title.length);
+  history.capture();edited();
+};
 el('new').onclick=()=>display('post-'+crypto.randomUUID().slice(0,8),{revision:0,baseSha:null,fields:fresh()});
 for(const [key] of pages)el(key.slice(1)).onclick=()=>action(()=>openDoc(key));
 el('save').onclick=()=>action(flush);
