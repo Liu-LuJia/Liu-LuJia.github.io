@@ -5,7 +5,7 @@ const key = 'blog-author-display-v2';
 const login = document.querySelector<HTMLFormElement>('#author-login');
 const notice = document.querySelector<HTMLElement>('#author-notice');
 const tools = document.querySelector<HTMLElement>('#author-tools');
-const menu = document.querySelector<HTMLElement>('[data-author-menu]');
+let menu = document.querySelector<HTMLElement>('[data-author-menu]');
 let refreshNumber = 0;
 let timer: ReturnType<typeof setTimeout>;
 
@@ -49,7 +49,10 @@ function statusFor(display:string) {
   return result;
 }
 
+// Only the presentation of the author link is reused during in-document navigation.
+let verifiedMenu: {display:string; until:number} | undefined;
 async function refresh() {
+  verifiedMenu=undefined;
   const number = ++refreshNumber;
   clearTimeout(timer);
   try {
@@ -59,6 +62,7 @@ async function refresh() {
     if (number !== refreshNumber) return;
     const left = (data.expiresAt ?? 0) - Date.now();
     const active = data.active && left > 0;
+    if(active)verifiedMenu={display,until:Math.min(data.expiresAt!,Date.now()+15000)};
     render(active,active ? 'Liu-LuJia · 作者' : '使用 GitHub 作者账号登录。');
     if (active && !document.hidden) timer = setTimeout(() => void refresh(),Math.min(left,60000));
   } catch {
@@ -83,6 +87,15 @@ login?.addEventListener('submit', async event => {
 });
 
 void refresh();
+document.addEventListener('astro:after-swap',()=>{
+  menu=document.querySelector<HTMLElement>('[data-author-menu]');
+  try{
+    if(verifiedMenu && verifiedMenu.until>Date.now() && verifiedMenu.display===localStorage.getItem(key)){
+      render(true,'Liu-LuJia · 作者');return;
+    }
+  }catch{}
+  void refresh();
+});
 window.addEventListener('pageshow',event => { if (event.persisted) void refresh(); });
 window.addEventListener('storage',event => { if (event.key === key || event.key === null) void refresh(); });
 document.addEventListener('visibilitychange',() => { if (document.hidden) clearTimeout(timer); else void refresh(); });

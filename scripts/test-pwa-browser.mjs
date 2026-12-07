@@ -78,6 +78,31 @@ try{
       await page.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches,null,{timeout:5000});
       const welcome=await page.locator('.welcome-panel').boundingBox(),posts=await page.locator('#home-posts').boundingBox();
       assert.ok(mobile?welcome.y+welcome.height<=posts.y+1:welcome.x>=posts.x+posts.width-1);
+      const initialTheme=await page.locator('html').getAttribute('data-theme');
+      await page.locator('#theme-toggle').click();
+      const theme=await page.locator('html').getAttribute('data-theme');assert.notEqual(theme,initialTheme);
+      await page.locator('header nav a[href="/archive/"]').click();
+      await page.locator('.archive-group').waitFor();
+      const firstPost=page.locator('.archive-group li a').first();
+      const searchTerm=await firstPost.count()?(await firstPost.textContent()).trim().slice(0,12):'Markdown';
+      if(await firstPost.count()){
+        await page.locator('.archive-group li a').first().click();
+        await page.locator('#article-back[data-ready]').waitFor();
+        assert.equal(await page.locator('#article-back').getAttribute('href'),'/archive/');
+        const adjacent=page.locator('.post-navigation a').first();
+        if(await adjacent.count()){
+          await adjacent.click();await page.locator('#article-back[data-ready]').waitFor();
+          assert.equal(await page.locator('#article-back').getAttribute('href'),'/archive/');
+        }
+        await page.locator('#article-back').click();await page.locator('.archive-group').waitFor();
+      }
+      await page.locator('header nav a[href="/tags/"]').click();await page.locator('.tag-directory').waitFor();
+      await page.locator('header nav a[href="/"]').click();await page.locator('#sort-posts[data-ready]').waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+      await page.locator('#sort-posts').click();assert.equal(await page.locator('#sort-posts').getAttribute('aria-pressed'),'true');
+      await page.locator('[data-toggle-search]').click();await page.locator('#header-search-input').fill(searchTerm);
+      await page.waitForFunction(()=>/找到|没有/.test(document.querySelector('.search-status').textContent));
+      await page.locator('[data-clear-search]').click();
       homeVersion++;await page.reload();
       assert.equal(await page.locator('meta[name="test-version"]').getAttribute('content'),String(homeVersion));
       await page.goto(site+'/admin/');await page.locator('#author-login button').click();

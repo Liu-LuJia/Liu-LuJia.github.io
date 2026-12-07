@@ -16,6 +16,7 @@ const { id, query = '', inline = false } = Astro.props;
   import { searchPosts } from '../lib/search.mjs';
   type SearchPost = { title: string; description: string; category: string; tags: string[]; url: string; body: string; };
   let index: Promise<SearchPost[]> | undefined;
+  document.addEventListener('astro:after-swap',()=>{index=undefined;});
   function loadIndex() {
     return index ??= fetch('/search-index.json').then((response) => {
       if (!response.ok) throw new Error('Search index unavailable');

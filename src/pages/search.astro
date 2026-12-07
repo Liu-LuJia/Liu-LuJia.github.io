@@ -9,8 +9,15 @@ import SearchBox from '../components/SearchBox.astro';
     <noscript><p>全文搜索需要 JavaScript。你也可以通过<a href="/archive/">文章归档</a>浏览所有文章。</p></noscript>
   </div>
   <script>
-    const input = document.querySelector<HTMLInputElement>('#page-search-input');
-    const query = new URLSearchParams(location.search).get('q');
-    if (input && query) { input.value = query.slice(0, 200); input.dispatchEvent(new Event('input')); }
+    function initialize(){
+      const root = document.querySelector<HTMLElement>('#page-search-input');
+      if (!root || root.dataset.ready) return;
+      root.dataset.ready='true';
+      const input = document.querySelector<HTMLInputElement>('#page-search-input');
+      const query = new URLSearchParams(location.search).get('q');
+      if (input && query) { input.value = query.slice(0, 200); input.dispatchEvent(new Event('input')); }
+    }
+    initialize();
+    document.addEventListener('astro:page-load',initialize);
   </script>
 </Base>

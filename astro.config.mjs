@@ -8,6 +8,7 @@ export default defineConfig({
   site: 'https://liu-lujia.github.io',
   output: 'static',
   trailingSlash: 'always',
+  prefetch: false,
   compressHTML: true,
   integrations: [sitemap({ filter: (page) => !/\/(admin|404)\/?$/.test(page) && !page.includes('/categories/') })],
   markdown: {

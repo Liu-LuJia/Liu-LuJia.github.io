@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
 import { site } from '../config';
 import SearchBox from '../components/SearchBox.astro';
 interface Props { title?: string; description?: string; noindex?: boolean; article?: boolean; date?: Date; }
@@ -9,8 +10,9 @@ const canonical = new URL(Astro.url.pathname, site.url);
 const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/about/', '关于']];
 ---
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" transition:animate="none">
   <head>
+    {!noindex && <ClientRouter fallback="swap" />}
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f6f6f6" />
@@ -66,19 +68,22 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss.xml">RSS</a><a href={site.github}>GitHub</a></div></footer>}
     <script>
       import "../admin/client";
+      import "../lib/public-navigation";
       import "../lib/navigation-intent";
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
       }
-      const button = document.querySelector<HTMLButtonElement>('#theme-toggle');
       const sync = () => {
+        const button = document.querySelector<HTMLButtonElement>('#theme-toggle');
         const dark = document.documentElement.dataset.theme === 'dark';
         document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = dark ? '#262626' : '#f6f6f6';
         button?.setAttribute('aria-pressed', String(dark));
         button?.setAttribute('aria-label', dark ? '切换浅色模式' : '切换深色模式');
       };
       sync();
-      button?.addEventListener('click', () => {
+      document.addEventListener('astro:after-swap', sync);
+      document.addEventListener('click', event => {
+        if (!(event.target instanceof Element) || !event.target.closest('#theme-toggle')) return;
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
         try { localStorage.setItem('theme', next); } catch {}

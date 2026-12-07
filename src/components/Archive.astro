@@ -20,12 +20,19 @@ const shown = posts.filter((post) => !selected || post.data.category === selecte
   {!shown.length && <p class="empty-state">暂无文章。</p>}
 </section>
 <script>
-  const tabs = document.querySelector<HTMLElement>('.category-tabs');
-  const active = tabs?.querySelector<HTMLElement>('[aria-current="page"]');
-  if (tabs && active) {
-    const offset = active.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
-    if (offset < 0 || offset + active.offsetWidth > tabs.clientWidth) {
-      tabs.scrollLeft += offset - 12;
+    function initialize(){
+      const root = document.querySelector<HTMLElement>('.category-tabs');
+      if (!root || root.dataset.ready) return;
+      root.dataset.ready='true';
+    const tabs = document.querySelector<HTMLElement>('.category-tabs');
+    const active = tabs?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (tabs && active) {
+      const offset = active.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+      if (offset < 0 || offset + active.offsetWidth > tabs.clientWidth) {
+        tabs.scrollLeft += offset - 12;
+      }
     }
-  }
-</script>
+    }
+    initialize();
+    document.addEventListener('astro:page-load',initialize);
+  </script>

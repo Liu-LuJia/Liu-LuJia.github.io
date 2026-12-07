@@ -19,24 +19,31 @@ const posts = await getPosts();
     {welcome.note && <small>{welcome.note}</small>}
   </aside></div>
   <script>
-    const list = document.querySelector<HTMLElement>('#home-posts')!;
-    const button = document.querySelector<HTMLButtonElement>('#sort-posts')!;
-    const status = document.querySelector<HTMLElement>('#sort-status')!;
-    const descending = [...list.querySelectorAll<HTMLElement>(':scope > article')];
-    let ascending = false;
-    function applyOrder(announce = false) {
-      for (const article of ascending ? [...descending].reverse() : descending) list.append(article);
-      button.setAttribute('aria-pressed', String(ascending));
-      button.setAttribute('aria-label', `当前按时间${ascending ? '正序' : '倒序'}，点击切换为${ascending ? '倒序' : '正序'}`);
-      button.title = `切换为${ascending ? '倒序' : '正序'}`;
-      button.classList.toggle('ascending', ascending);
-      if (announce) status.textContent = `已按时间${ascending ? '正序' : '倒序'}排列`;
+    function initialize(){
+      const root = document.querySelector<HTMLElement>('#sort-posts');
+      if (!root || root.dataset.ready) return;
+      root.dataset.ready='true';
+      const list = document.querySelector<HTMLElement>('#home-posts')!;
+      const button = document.querySelector<HTMLButtonElement>('#sort-posts')!;
+      const status = document.querySelector<HTMLElement>('#sort-status')!;
+      const descending = [...list.querySelectorAll<HTMLElement>(':scope > article')];
+      let ascending = false;
+      function applyOrder(announce = false) {
+        for (const article of ascending ? [...descending].reverse() : descending) list.append(article);
+        button.setAttribute('aria-pressed', String(ascending));
+        button.setAttribute('aria-label', `当前按时间${ascending ? '正序' : '倒序'}，点击切换为${ascending ? '倒序' : '正序'}`);
+        button.title = `切换为${ascending ? '倒序' : '正序'}`;
+        button.classList.toggle('ascending', ascending);
+        if (announce) status.textContent = `已按时间${ascending ? '正序' : '倒序'}排列`;
+      }
+      try { ascending = localStorage.getItem('post-order') === 'asc'; } catch {}
+      if (ascending) applyOrder();
+      button.addEventListener('click', () => {
+        ascending = !ascending; applyOrder(true);
+        try { localStorage.setItem('post-order', ascending ? 'asc' : 'desc'); } catch {}
+      });
     }
-    try { ascending = localStorage.getItem('post-order') === 'asc'; } catch {}
-    if (ascending) applyOrder();
-    button.addEventListener('click', () => {
-      ascending = !ascending; applyOrder(true);
-      try { localStorage.setItem('post-order', ascending ? 'asc' : 'desc'); } catch {}
-    });
+    initialize();
+    document.addEventListener('astro:page-load',initialize);
   </script>
 </Base>

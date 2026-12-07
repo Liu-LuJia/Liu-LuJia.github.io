@@ -63,81 +63,89 @@ const toc = headings.filter((heading) => heading.depth === 2 || heading.depth ==
     </div>
   </template>
   <script>
-    const listingPath = /^\/(?:archive(?:\/[^/]+)?|tags(?:\/[^/]+)?|search|about)\/?$/;
-    function getListing(value: string | null) {
-      if (!value) return;
-      try {
-        const url = new URL(value, location.origin);
-        if (url.origin === location.origin && (url.pathname === '/' || listingPath.test(url.pathname))) {
-          return url;
-        }
-      } catch {
-        return;
-      }
-    }
-
-    const originPage = getListing(document.referrer)
-      ?? getListing(new URLSearchParams(location.search).get('from'));
-    const back = document.querySelector<HTMLAnchorElement>('#article-back');
-    if (back && originPage) {
-      const from = originPage.pathname + originPage.search + originPage.hash;
-      back.href = from;
-      document.querySelectorAll<HTMLAnchorElement>('.post-navigation a').forEach((link) => {
-        const next = new URL(link.href);
-        next.searchParams.set('from', from);
-        link.href = next.href;
-      });
-    }
-
-    const copyStatus = document.querySelector<HTMLElement>('#copy-article-status')!;
-    let copyStatusTimer: ReturnType<typeof setTimeout>;
-    document.querySelector('#copy-article')?.addEventListener('click', async () => {
-      const blocks = document.querySelectorAll<HTMLElement>('#article-body > *');
-      const text = [...blocks].map((block) => {
-        return block.querySelector<HTMLElement>(':scope > pre')?.innerText ?? block.innerText;
-      }).join('\n\n');
-      clearTimeout(copyStatusTimer);
-      try {
-        await navigator.clipboard.writeText(text);
-        copyStatus.textContent = '已复制正文';
-      } catch {
-        copyStatus.textContent = '无法复制，请手动选取正文';
-      }
-      copyStatusTimer = setTimeout(() => { copyStatus.textContent = ''; }, 2500);
-    });
-
-    const toolbarTemplate = document.querySelector<HTMLTemplateElement>('#code-block-toolbar')!;
-    document.querySelectorAll<HTMLPreElement>('#article-body pre').forEach((pre) => {
-      const code = pre.querySelector('code');
-      if (!code) return;
-
-      const toolbar = toolbarTemplate.content.cloneNode(true) as DocumentFragment;
-      const language = toolbar.querySelector<HTMLElement>('.code-language')!;
-      const label = pre.dataset.language?.trim()
-        ?? [...code.classList].find((token) => token.startsWith('language-'))?.slice(9);
-      if (label && label !== 'plaintext') {
-        language.textContent = label;
-        language.hidden = false;
-      }
-
-      const button = toolbar.querySelector<HTMLButtonElement>('.copy-code')!;
-      const status = toolbar.querySelector<HTMLElement>('.code-copy-status')!;
-      let statusTimer: ReturnType<typeof setTimeout>;
-      button.addEventListener('click', async () => {
-        clearTimeout(statusTimer);
+    import { referringPage } from '../../lib/public-navigation';
+    function initialize(){
+      const root = document.querySelector<HTMLElement>('#article-back');
+      if (!root || root.dataset.ready) return;
+      root.dataset.ready='true';
+      const listingPath = /^\/(?:archive(?:\/[^/]+)?|tags(?:\/[^/]+)?|search|about)\/?$/;
+      function getListing(value: string | null) {
+        if (!value) return;
         try {
-          await navigator.clipboard.writeText(code.textContent ?? '');
-          status.textContent = '已复制';
+          const url = new URL(value, location.origin);
+          if (url.origin === location.origin && (url.pathname === '/' || listingPath.test(url.pathname))) {
+            return url;
+          }
         } catch {
-          status.textContent = '请手动选择复制';
+          return;
         }
-        statusTimer = setTimeout(() => { status.textContent = ''; }, 2000);
+      }
+
+      const originPage = getListing(referringPage)
+        ?? getListing(new URLSearchParams(location.search).get('from'));
+      const back = document.querySelector<HTMLAnchorElement>('#article-back');
+      if (back && originPage) {
+        const from = originPage.pathname + originPage.search + originPage.hash;
+        back.href = from;
+        document.querySelectorAll<HTMLAnchorElement>('.post-navigation a').forEach((link) => {
+          const next = new URL(link.href);
+          next.searchParams.set('from', from);
+          link.href = next.href;
+        });
+      }
+
+      const copyStatus = document.querySelector<HTMLElement>('#copy-article-status')!;
+      let copyStatusTimer: ReturnType<typeof setTimeout>;
+      document.querySelector('#copy-article')?.addEventListener('click', async () => {
+        const blocks = document.querySelectorAll<HTMLElement>('#article-body > *');
+        const text = [...blocks].map((block) => {
+          return block.querySelector<HTMLElement>(':scope > pre')?.innerText ?? block.innerText;
+        }).join('\n\n');
+        clearTimeout(copyStatusTimer);
+        try {
+          await navigator.clipboard.writeText(text);
+          copyStatus.textContent = '已复制正文';
+        } catch {
+          copyStatus.textContent = '无法复制，请手动选取正文';
+        }
+        copyStatusTimer = setTimeout(() => { copyStatus.textContent = ''; }, 2500);
       });
 
-      const wrapper = document.createElement('div');
-      wrapper.className = 'code-wrapper';
-      pre.before(wrapper);
-      wrapper.append(toolbar, pre);
-    });
+      const toolbarTemplate = document.querySelector<HTMLTemplateElement>('#code-block-toolbar')!;
+      document.querySelectorAll<HTMLPreElement>('#article-body pre').forEach((pre) => {
+        const code = pre.querySelector('code');
+        if (!code) return;
+
+        const toolbar = toolbarTemplate.content.cloneNode(true) as DocumentFragment;
+        const language = toolbar.querySelector<HTMLElement>('.code-language')!;
+        const label = pre.dataset.language?.trim()
+          ?? [...code.classList].find((token) => token.startsWith('language-'))?.slice(9);
+        if (label && label !== 'plaintext') {
+          language.textContent = label;
+          language.hidden = false;
+        }
+
+        const button = toolbar.querySelector<HTMLButtonElement>('.copy-code')!;
+        const status = toolbar.querySelector<HTMLElement>('.code-copy-status')!;
+        let statusTimer: ReturnType<typeof setTimeout>;
+        button.addEventListener('click', async () => {
+          clearTimeout(statusTimer);
+          try {
+            await navigator.clipboard.writeText(code.textContent ?? '');
+            status.textContent = '已复制';
+          } catch {
+            status.textContent = '请手动选择复制';
+          }
+          statusTimer = setTimeout(() => { status.textContent = ''; }, 2000);
+        });
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'code-wrapper';
+        pre.before(wrapper);
+        wrapper.append(toolbar, pre);
+      });
+    }
+    initialize();
+    document.addEventListener('astro:page-load',initialize);
   </script>
 </Base>

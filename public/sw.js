@@ -30,10 +30,11 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (request.mode === 'navigate' || url.pathname === '/search-index.json') {
+  const publicDocument = publicPage.test(url.pathname) && (request.mode === 'navigate' || request.destination === '');
+  if (publicDocument || request.mode === 'navigate' || url.pathname === '/search-index.json') {
     const fresh = () => fetch(request, { cache: 'no-store' });
     const job = intent;
-    if (request.mode === 'navigate' && job && job.url === url.href && (event.replacesClientId ? job.client === event.replacesClientId : job.source === request.referrer) &&
+    if (publicDocument && job && job.url === url.href && (job.client === (event.replacesClientId || event.clientId) || job.source === request.referrer) &&
         Date.now() < job.until && request.cache !== 'reload' && request.cache !== 'no-cache') {
       intent = undefined;
       event.respondWith(job.response.then(response => response || fresh()));
