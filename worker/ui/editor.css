@@ -40,3 +40,6 @@ header{position:sticky;top:0;z-index:2;justify-content:space-between;border-bott
 @media(max-width:760px) { #preview-scroll { height:45vh; min-height:230px; } }
 #back { display:grid; place-items:center; width:29px; height:29px; padding:0; }
 .welcome-preview #preview > hr { border:0; border-top:1px solid var(--line); margin:12px -12px; }
+@media (any-pointer: coarse) {
+  a, button, summary { -webkit-tap-highlight-color: transparent; }
+}
