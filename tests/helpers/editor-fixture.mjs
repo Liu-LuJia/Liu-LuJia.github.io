@@ -22,6 +22,8 @@ export function fixture(){
   const files=new Map(),writes=[];
   const put=(id,text)=>files.set(id,{type:'file',name:id+'.md',encoding:'base64',size:Buffer.byteLength(text),
     sha:createHash('sha1').update(text).digest('hex'),content:Buffer.from(text).toString('base64')});
+  put('@about',readFileSync(new URL('../../src/site-content/about.md',import.meta.url),'utf8'));
+  put('@welcome',readFileSync(new URL('../../src/site-content/welcome.md',import.meta.url),'utf8'));
   async function upstream(url,init){
     assert.equal(init.redirect,'manual');
     if(url==='https://api.github.com/app/installations/456/access_tokens'){
@@ -41,10 +43,11 @@ export function fixture(){
       assert.ok(blob);
       return Response.json(blob);
     }
-    if(u.pathname===prefix)return Response.json([...files.values()]);
+    if(u.pathname===prefix)return Response.json([...files.entries()].filter(([id])=>!id.startsWith('@')).map(([,file])=>file));
     const match=/^\/([a-z0-9-]+)\.md$/.exec(u.pathname.slice(prefix.length));
-    assert.ok(u.pathname.startsWith(prefix)&&match);
-    const id=match[1],file=files.get(id);
+    const page=/^\/repos\/Liu-LuJia\/Liu-LuJia.github.io\/contents\/src\/site-content\/(about|welcome)\.md$/.exec(u.pathname);
+    assert.ok(page || (u.pathname.startsWith(prefix)&&match));
+    const id=page?'@'+page[1]:match[1],file=files.get(id);
     if(init.method==='GET'){
       if(!file)return new Response(null,{status:404});
       if(file.size>1048576)return Response.json({...file,encoding:'none',content:''});

@@ -7,6 +7,7 @@ import katex from 'rehype-katex';
 import serialize from 'rehype-stringify';
 import { markdownHistory } from './history.js';
 import { articleLimitLabel } from '../editor-limits.mjs';
+import { pages, wordCount } from '../editor-pages.mjs';
 
 const blog='https://liu-lujia.github.io';
 function safeUrls() {
@@ -32,6 +33,22 @@ function safeUrls() {
 const renderer=unified().use(parse).use(gfm).use(math).use(toHtml).use(safeUrls)
   .use(katex,{output:'mathml',trust:false,maxExpand:500,throwOnError:false}).use(serialize);
 const el=id=>document.getElementById(id);
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+let themeChoice;
+try {themeChoice=localStorage.getItem('editor-theme');} catch {}
+function applyTheme(){
+  const dark=themeChoice==='dark' || (themeChoice!=='light' && systemTheme.matches);
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  const label=dark?'切换浅色模式':'切换深色模式';
+  el('theme').title=label;el('theme').setAttribute('aria-label',label);
+}
+applyTheme();
+el('theme').onclick=()=>{
+  themeChoice=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  try {localStorage.setItem('editor-theme',themeChoice);} catch {}
+  applyTheme();
+};
+systemTheme.addEventListener('change',applyTheme);
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const fresh=()=>({title:'',description:'',category:'随笔',date:today(),tags:[],body:''});
 let csrf='', configured=false, doc=null, stored=null, published=null, busy=false, saving=false, conflicted=false;
@@ -44,6 +61,7 @@ function status(message,error=false){
   el('save-state').toggleAttribute('data-error',error);
 }
 reasons.invalid_taxonomy='分类和标签需要作为页面路径，请移除斜线、问号等路径特殊字符。';
+reasons.page_fields_required='发布页面需要填写标题和正文。';
 async function api(path,data) {
   const init={credentials:'same-origin',cache:'no-store',redirect:'error'};
   if(data!==undefined) Object.assign(init,{method:'POST',headers:{'Content-Type':'application/json','X-Blog-CSRF':csrf},body:JSON.stringify(data)});
@@ -55,15 +73,22 @@ async function api(path,data) {
   }
   return payload;
 }
-function readFields(){return {title:el('title').value,description:el('description').value,date:el('date').value,
+function readFields(){
+  if(pages.has(doc?.slug))return {title:el('title').value,description:el('description').value,eyebrow:el('eyebrow').value,note:el('note').value,body:el('body').value};
+  return {title:el('title').value,description:el('description').value,date:el('date').value,
   category:el('category').value,tags:el('tags').value.split(/[,，]/).map(t=>t.trim()).filter(Boolean),body:el('body').value};}
 function matches(a,b){
-  return !!b && a.body===b.body && a.title===b.title && a.description===b.description && a.date===b.date &&
+  if(!b)return false;
+  if(pages.has(doc?.slug))return a.title===b.title && a.description===b.description && a.body===b.body && a.eyebrow===b.eyebrow && a.note===b.note;
+  return a.body===b.body && a.title===b.title && a.description===b.description && a.date===b.date &&
     a.category===b.category && a.tags.length===b.tags.length && a.tags.every((t,i)=>t===b.tags[i]);
 }
 function dirty(fields=readFields()){return !!doc && (el('slug').value.trim()!==doc.slug || !matches(fields,stored));}
 const history=markdownHistory(el('body'),edited);
 function renderPreview(){
+  const fields=readFields();
+  el('preview-title').textContent=fields.title || '未命名';
+  el('preview-meta').textContent=[fields.date?.slice(0,10),wordCount(fields.body).toLocaleString('zh-CN')+' 字'].filter(Boolean).join(' · ');
   try {el('preview').innerHTML=String(renderer.processSync(el('body').value));}
   catch {el('preview').textContent='暂时无法渲染此段 Markdown。';}
 }
@@ -74,41 +99,69 @@ function mode(preview){
 function controls(){
   el('fields').disabled=busy;el('body').disabled=busy;
   el('slug').disabled=busy || saving || !!doc?.revision || !!doc?.baseSha;
-  for(const id of ['save','discard','delete','publish','back','new']) el(id).disabled=busy;
+  for(const id of ['save','discard','delete','publish','back','new','about','welcome']) el(id).disabled=busy;
   const fields=readFields(), unsaved=dirty(fields);
   el('publish').disabled=busy || !configured || conflicted || matches(fields,published) || (!doc?.revision && !unsaved);
-  el('delete').hidden=!doc?.baseSha;el('discard').hidden=!doc?.revision;
+  el('delete').hidden=!doc?.baseSha || pages.has(doc.slug);el('discard').hidden=!doc?.revision;
   el('save').disabled=busy || saving || conflicted || !unsaved;
   history.updateButtons();
 }
-function list(id,items,open){
-  const ul=el(id);ul.replaceChildren();
-  if(!items.length){const li=document.createElement('li');li.textContent='暂无';ul.append(li);}
+const icons={discard:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',publish:'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5'};
+function listAction(li,op,item,label){
+  const b=document.createElement('button');b.type='button';b.className='square';
+  b.title=label;b.setAttribute('aria-label',label+'：'+(item.title||item.slug));
+  b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[op==='publish'?'publish':'discard']+'"/></svg>';
+  b.disabled=op==='publish' && !configured;
+  b.onclick=()=>action(async()=>{
+    const retain=op==='delete' && item.revision?' 对应的私有草稿会保留。':'';
+    if(!confirm('确认'+label+'「'+(item.title||item.slug)+'」？'+retain))return;
+    await api(op+'/'+item.slug,{revision:item.revision,baseSha:item.baseSha,confirm:item.slug,keepDraft:op==='delete'});
+    notice(op==='publish'?'已发布到仓库 · 等待 Pages 部署':op==='delete'?'文章已从仓库删除 · 等待 Pages 部署':'私有草稿已删除');
+    await library();
+  });
+  li.append(b);
+}
+async function list(id,offset=0){
+  const {items,next}=id==='posts' && !configured?{items:[],next:null}:await api(id+'?offset='+offset);
+  const ul=el(id);if(!offset)ul.replaceChildren();
+  if(!items.length && !offset){const li=document.createElement('li');li.textContent='暂无';ul.append(li);}
   for(const item of items){
     const li=document.createElement('li'),b=document.createElement('button');
-    b.textContent=item.title || item.slug;b.onclick=()=>action(()=>open(item.slug));li.append(b);
-    if(item.modified){const s=document.createElement('small');s.textContent=' · '+new Date(item.modified).toLocaleString();li.append(s);}
+    b.className='open-item';b.textContent=item.title || item.slug;b.onclick=()=>action(()=>openDoc(item.slug));li.append(b);
+    const meta=document.createElement('small');
+    const date=item.date?.slice(0,10) || (item.modified?new Date(item.modified).toLocaleDateString('sv-SE'):'');
+    meta.textContent=[date,Number.isInteger(item.count)?item.count.toLocaleString('zh-CN')+' 字':''].filter(Boolean).join(' · ');
+    b.append(meta);
+    if(id==='drafts')listAction(li,'publish',item,'发布草稿');
+    listAction(li,id==='drafts'?'discard':'delete',item,id==='drafts'?'删除私有草稿':'删除仓库文章');
     ul.append(li);
   }
+  const more=el('more-'+id);
+  more.hidden=next==null;more.onclick=()=>action(()=>list(id,next));
 }
 async function library(){
   clearTimeout(saveTimer);doc=null;stored=published=null;conflicted=false;
   el('workspace').hidden=true;el('library').hidden=false;
-  list('drafts',(await api('drafts')).items,openDoc);
-  try {list('posts',configured?(await api('posts')).items.map(slug=>({slug})):[],openDoc);}
-  catch(e){list('posts',[],openDoc);notice(e.message);}
+  for(const id of ['drafts','posts']){
+    el(id).replaceChildren();el('more-'+id).hidden=true;
+    try{await list(id);}catch(e){notice(e.message);}
+  }
 }
 function display(slug,data) {
   clearTimeout(saveTimer);conflicted=false;doc={slug,revision:data.revision,baseSha:data.baseSha};
   el('slug').value=slug;
-  for(const [k,v] of Object.entries(data.fields)) if(['title','description','date','category','tags','body'].includes(k)) el(k).value=k==='tags'?v.join(', '):v;
-  el('doc-name').textContent=data.fields.title || '新文章';
+  const page=pages.get(slug);
+  for(const key of ['slug','date','category','tags'])el(key).parentElement.hidden=!!page;
+  for(const key of ['eyebrow','note'])el(key).parentElement.hidden=!page;
+  for(const [k,v] of Object.entries(data.fields)) if(['title','description','date','category','tags','body','eyebrow','note'].includes(k)) el(k).value=k==='tags'?v.join(', '):v;
+  el('field-heading').textContent=page?'页面属性':'文章属性';
+  el('doc-name').textContent=page?page.label:data.fields.title || '新文章';
   el('library').hidden=true;el('workspace').hidden=false;
   stored=readFields();published=data.baseSha && !data.revision ? stored : null;
-  history.reset();status(data.revision?'草稿已保存 · 私有':data.baseSha?'文章已发布':'新草稿');
+  history.reset();status(data.revision?'草稿已保存 · 私有':data.baseSha?(page?'页面已发布':'文章已发布'):'新草稿');
   mode(false);renderPreview();controls();notice('');
 }
-async function openDoc(id){display(id,await api('document/'+encodeURIComponent(id)));}
+async function openDoc(id){display(id,await api('document/'+(pages.has(id)?id:encodeURIComponent(id))));}
 async function save(){
   if(!doc || conflicted)return;
   const snapshot=readFields();
@@ -116,7 +169,7 @@ async function save(){
   const id=el('slug').value.trim();
   saving=true;controls();status('正在保存草稿…');
   try {
-    if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw new Error(reasons.invalid_slug);
+    if(!pages.has(doc.slug) && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw new Error(reasons.invalid_slug);
     const result=await api('save/'+id,{baseSha:doc.baseSha,revision:doc.revision,fields:snapshot});
     doc.slug=id;doc.revision=result.revision;stored=snapshot;
     status(dirty()?'有待保存的修改':'草稿已保存 · 私有');
@@ -133,7 +186,7 @@ function flush(){
 function edited(){
   controls();clearTimeout(saveTimer);
   if(!conflicted){
-    status(dirty()?'有待保存的修改':doc.revision?'草稿已保存 · 私有':doc.baseSha?'文章已发布':'新草稿');
+    status(dirty()?'有待保存的修改':doc.revision?'草稿已保存 · 私有':doc.baseSha?(pages.has(doc.slug)?'页面已发布':'文章已发布'):'新草稿');
     if(dirty())saveTimer=setTimeout(()=>flush().catch(()=>{}),900);
   }
   clearTimeout(previewTimer);
@@ -145,7 +198,7 @@ async function action(fn){
   try{await fn();}catch(e){if(!doc || !el('save-state').hasAttribute('data-error'))notice(e.message);}
   finally{busy=false;controls();}
 }
-for(const id of ['title','slug','date','category','description','tags','body']) el(id).addEventListener('input',edited);
+for(const id of ['title','slug','date','category','description','tags','body','eyebrow','note']) el(id).addEventListener('input',edited);
 const formats=[['标题','## ','','小标题'],['粗体','**','**','文字'],['斜体','*','*','文字'],['列表','- ','','项目'],['引用','> ','','引用'],
   ['代码','\n```text\n','\n```\n','代码'],['公式','$','$','x^2'],['链接','[','](https://example.com)','链接文字'],['图片','![','](https://example.com/image.png)','图片说明']];
 for(const [name,left,right,sample] of formats){
@@ -159,6 +212,7 @@ for(const [name,left,right,sample] of formats){
 }
 el('edit-tab').onclick=()=>mode(false);el('preview-tab').onclick=()=>{renderPreview();mode(true);};
 el('new').onclick=()=>display('post-'+crypto.randomUUID().slice(0,8),{revision:0,baseSha:null,fields:fresh()});
+for(const [key] of pages)el(key.slice(1)).onclick=()=>action(()=>openDoc(key));
 el('save').onclick=()=>action(flush);
 el('back').onclick=()=>action(async()=>{
   if(conflicted && dirty()){if(!confirm('放弃此窗口未保存的修改并返回列表？'))return;}
@@ -181,8 +235,9 @@ for(const [id,label] of [['publish','发布到公开仓库'],['delete','从公�
       const result=await api(id+'/'+doc.slug,{revision:doc.revision,confirm:doc.slug,baseSha:doc.baseSha});
       if(id==='publish'){
         doc.baseSha=result.baseSha;doc.revision=0;published=stored;
-        el('doc-name').textContent=stored.title;
-        notice('');status('文章已发布到仓库 · 等待 Pages 部署');return;
+        const page=pages.get(doc.slug);
+        el('doc-name').textContent=page?page.label:stored.title;
+        notice('');status((page?'页面':'文章')+'已发布到仓库 · 等待 Pages 部署');return;
       }
       notice(id==='discard'?'私有草稿已丢弃。':'文章已从仓库删除 · 等待 Pages 部署');await library();
     }catch(e){

@@ -22,6 +22,13 @@ try {
       const page=await context.newPage();
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       await page.goto(origin+'/v2/author');
+      assert.equal(await page.getByRole('link',{name:'返回博客'}).getAttribute('href'),'https://liu-lujia.github.io/');
+      const theme=()=>page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme);
+      assert.equal(await theme(),mobile?'dark':'light');
+      await page.locator('#theme').click();await page.reload();
+      assert.equal(await theme(),mobile?'light':'dark');
+      await page.locator('#theme').click();
+      assert.equal(await page.locator('.list-heading:has(#new) h2').textContent(),'仓库文章');
       await page.locator('#new').click({timeout:10000});
       assert.ok(await page.locator('#save').isDisabled());
       assert.ok(await page.locator('#publish').isDisabled());
@@ -51,6 +58,8 @@ try {
         assert.ok(!(await page.locator('#body').isVisible()));
       }
       await page.locator('#preview math').waitFor();
+      assert.equal(await page.locator('#preview-title').textContent(),'浏览器测试');
+      assert.match(await page.locator('#preview-meta').textContent(),/\d{4}-\d\d-\d\d · [\d,]+ 字/);
       assert.ok(await page.locator('#preview pre code').count());
       assert.equal(await page.locator('#preview img').getAttribute('src'),'https://example.org/p.png');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -58,7 +67,7 @@ try {
       await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('草稿已保存'));
       assert.ok(await page.locator('#save').isDisabled());assert.ok(await page.locator('#publish').isEnabled());
       assert.equal(f.writes.length,0);
-      await page.locator('#back').click();await page.getByRole('button',{name:'浏览器测试'}).click();
+      await page.locator('#back').click();await page.locator('#drafts .open-item').click();
       assert.equal(await page.locator('#title').inputValue(),'浏览器测试');
       page.once('dialog',d=>d.dismiss());await page.locator('#publish').click();
       assert.equal(f.writes.length,0);
@@ -72,11 +81,38 @@ try {
       page.once('dialog',d=>d.accept());await page.locator('#publish').click();
       await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('文章已发布'));
       await page.locator('#back').click();
-      await page.locator('#posts button').click();
+      assert.match(await page.locator('#posts .open-item').textContent(),/更新.*字/);
+      await page.locator('#posts .open-item').click();
       assert.equal(await page.locator('#title').inputValue(),'更新');
-      page.once('dialog',d=>d.accept());await page.locator('#delete').click();
+      await page.locator('#back').click();
+      page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:/删除仓库文章：更新/}).click();
+      assert.equal(f.files.has('browser-note'),true);
+      page.once('dialog',d=>d.accept());await page.getByRole('button',{name:/删除仓库文章：更新/}).click();
       await page.waitForFunction(()=>document.getElementById('posts').textContent==='暂无');
       assert.deepEqual(f.writes.map(w=>w.method),['PUT','PUT','DELETE']);assert.deepEqual(errors,[]);
+      await page.locator('#about').click();
+      assert.equal(await page.locator('#delete').isVisible(),false);
+      assert.equal(await page.locator('#date').isVisible(),false);
+      await page.locator('#title').fill('关于这个站点');
+      await page.locator('#body').fill('## 联系方式\n\n新的关于页。');
+      await page.locator('#back').click();await page.locator('#about').click();
+      assert.equal(await page.locator('#title').inputValue(),'关于这个站点');
+      page.once('dialog',d=>d.accept());await page.locator('#publish').click();
+      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('页面已发布到仓库'));
+      const back=await page.locator('#back').boundingBox(), state=await page.locator('#save-state').boundingBox();
+      assert.ok(state.x>=back.x+back.width && state.y<back.y+back.height && back.y<state.y+state.height);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.deepEqual(f.writes.at(-1),{method:'PUT',id:'@about'});
+      await page.locator('#back').click();await page.locator('#welcome').click();
+      await page.locator('#body').fill('新的欢迎指引');
+      await page.locator('#back').click();
+      page.once('dialog',d=>d.accept());await page.getByRole('button',{name:/发布草稿：欢迎来访/}).click();
+      await page.waitForFunction(()=>document.getElementById('drafts').textContent==='暂无');
+      assert.deepEqual(f.writes.at(-1),{method:'PUT',id:'@welcome'});
+      await page.locator('#new').click();await page.locator('#title').fill('仅用来删除的草稿');
+      await page.locator('#back').click();
+      page.once('dialog',d=>d.accept());await page.getByRole('button',{name:/删除私有草稿：仅用来删除/}).click();
+      await page.waitForFunction(()=>document.getElementById('drafts').textContent==='暂无');
       console.log('PASS '+(mobile?'390px mobile touch, dark':'1440px desktop, light')+': preview, toolbar, private autosave, reload, publish, edit and delete');
     }finally{globalThis.fetch=realFetch;await context.close();f.sql.close();}
   }

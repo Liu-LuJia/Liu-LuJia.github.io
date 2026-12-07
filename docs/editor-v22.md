@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS article_draft (
 
 ## 权限边界与恢复
 
+管理页的「页面」区域可编辑公开关于页和首页欢迎栏，两者分别对应固定文件 `src/site-content/about.md`、`src/site-content/welcome.md`。两处均支持私有草稿、发布确认和版本检查。顶栏可切换深浅色，管理页会记住本浏览器的选择。
+
+用「仓库文章」标题栏右侧的加号新建文章。列表显示标题、文章日期及字数，字数按 Markdown 正文中的 Unicode 文字和数字统计。点击草稿行末的图标可发布或删除私有草稿。从仓库文章行删除已发布文章时，已有的私有草稿会保留。
+
 - 发布服务每次核验 V2.1 的作者会话。写请求另外要求 Worker 精确 Origin、JSON 和会话绑定的 CSRF 请求头。安装令牌在服务端按需要签发，仅申请该仓库的 Contents 权限。
 - 所有文章写入都限定在 `main:src/content/blog/<slug>.md`。本版管理这个目录顶层的标准路径文章，草稿属性及正文序列化后、最终 Markdown 文件分别限 1.9 MB（UTF-8 字节）。发布保留已有文章的扩展 frontmatter 字段。未发布内容留在 D1，自动保存不触发 GitHub 提交。
 - 草稿按版本条件写入，发布期间有短时写锁，GitHub 更新和删除携带原始 blob SHA。GitHub 写入失败保留草稿。Actions 在提交后异步运行，若构建失败，到 Actions 查看失败步骤，修订后重新提交。

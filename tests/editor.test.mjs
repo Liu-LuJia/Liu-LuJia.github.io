@@ -82,3 +82,35 @@ test('long UTF-8 articles survive autosave, GitHub blob reads, updates and overs
   }
   assert.deepEqual(f.writes.map(w=>w.method),['PUT','PUT']);
 });
+test('about page uses its fixed Markdown file, supports private drafts and rejects deletion and stale updates',async t=>{
+  const f=await editor(t);
+  f.put('about','ordinary article with this slug');
+  const doc=await (await f.send('document/@about')).json();
+  assert.match(doc.fields.body,/保持联系/);
+  const fields={...doc.fields,title:'关于这个博客',body:'新的正文'};
+  const save=await f.write('save/@about',{...doc,fields});
+  const {revision}=await save.json();assert.ok(revision);
+  assert.deepEqual((await (await f.send('document/@about')).json()).fields,fields);
+  assert.equal(f.writes.length,0);
+  assert.equal((await f.write('delete/@about',{revision,baseSha:doc.baseSha,confirm:'@about'})).status,405);
+  assert.equal((await f.write('publish/@about',{revision,confirm:'@about'})).status,200);
+  const current=await (await f.send('document/@about')).json();
+  assert.deepEqual(current.fields,fields);
+  const updated=await f.write('save/@about',{...current,fields:{...fields,body:'本地修改'}});
+  f.put('@about','---\ntitle: 外部更新\n---\n其他内容');
+  assert.equal((await f.write('publish/@about',{revision:(await updated.json()).revision,confirm:'@about'})).status,409);
+  assert.equal(Buffer.from(f.files.get('about').content,'base64').toString(),'ordinary article with this slug');
+});
+test('repository list deletion keeps the independent private draft and checks the listed versions',async t=>{
+  const f=await editor(t),id='both';
+  const source='---\ntitle: 原文\ndate: 2026-01-01\n---\n写作 123';
+  f.put(id,source);
+  const doc=await(await f.send('document/'+id)).json();
+  const {revision}=await(await f.write('save/'+id,{...doc,fields:{...article,body:'保留草稿'}})).json();
+  const {items}=await(await f.send('posts')).json();
+  assert.deepEqual(items[0],{slug:id,title:'原文',date:'2026-01-01',count:5,baseSha:doc.baseSha,revision});
+  assert.equal((await f.write('delete/'+id,{...items[0],confirm:id,keepDraft:true})).status,200);
+  const retained=await(await f.send('document/'+id)).json();
+  assert.equal(retained.fields.body,'保留草稿');assert.equal(retained.baseSha,null);
+  assert.equal(f.files.has(id),false);
+});

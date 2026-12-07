@@ -1,15 +1,23 @@
 ---
 import Base from '../layouts/Base.astro';
 import PostCard from '../components/PostCard.astro';
+import { Content as Welcome, frontmatter as welcome } from '../site-content/welcome.md';
 import { getPosts } from '../lib/content';
 const posts = await getPosts();
 ---
 <Base>
   <div class="page-toolbar"><h1>文章</h1><span class="muted">共 {posts.length} 篇</span><button id="sort-posts" type="button" class="icon-button toolbar-end sort-button" aria-label="当前按时间倒序，点击切换为正序" title="切换为正序" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h4"/><path class="sort-arrow" d="M19 4v16m-4-4 4 4 4-4"/></svg></button><span class="sr-only" id="sort-status" role="status" aria-live="polite"></span></div>
-  <section id="home-posts" class="post-list bordered-list" aria-label="按时间排序的文章">
+  <div class="home-columns"><section id="home-posts" class="post-list bordered-list" aria-label="按时间排序的文章">
     {posts.map((post) => <PostCard post={post} />)}
     {!posts.length && <p class="empty-state">暂无文章。</p>}
   </section>
+  <aside class="welcome-panel" aria-labelledby="welcome-heading">
+    {welcome.eyebrow && <small>{welcome.eyebrow}</small>}
+    <h2 id="welcome-heading">{welcome.title}</h2>
+    {welcome.description && <p>{welcome.description}</p>}
+    <div class="welcome-body"><Welcome /></div>
+    {welcome.note && <small>{welcome.note}</small>}
+  </aside></div>
   <script>
     const list = document.querySelector<HTMLElement>('#home-posts')!;
     const button = document.querySelector<HTMLButtonElement>('#sort-posts')!;

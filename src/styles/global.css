@@ -51,7 +51,16 @@ img { max-width: 100%; height: auto; }
 .header-inner nav { display: flex; align-self: stretch; align-items: stretch; gap: 24px; }
 .header-inner nav a { display: flex; align-items: center; position: relative; font-size: 14px; color: var(--muted); padding: 8px 2px; }
 .header-inner nav a[aria-current="page"] { color: var(--ink); font-weight: 650; }
-.header-inner nav a[aria-current="page"]::after { content: ""; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px; background: var(--accent); }
+.header-inner nav a:is(:hover,:active,:focus) { text-decoration: none; color: var(--ink); }
+.home-columns { display: grid; grid-template-columns: minmax(0,1fr) minmax(190px,240px); align-items: start; gap: 16px; }
+.welcome-panel { border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; overflow-wrap: anywhere; font-size: 14px; }
+.welcome-panel h2 { font-size: 16px; margin: 0 0 8px; }
+.welcome-panel p { margin: 6px 0; }
+.welcome-panel small { color: var(--muted); }
+.welcome-body a { text-decoration: underline; }
+.welcome-body img { max-width: 100%; }
+.welcome-body pre { overflow: auto; }
+@media(max-width:760px) { .home-columns { grid-template-columns: minmax(0,1fr); gap: 10px; } }
 .header-actions { display: flex; min-width: 0; gap: 4px; margin-left: auto; }
 .icon-button { display: grid; place-items: center; flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
 .icon-button:hover { background: var(--accent-soft); }

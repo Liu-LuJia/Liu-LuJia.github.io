@@ -1,11 +1,15 @@
 import { parseDocument, stringify } from 'yaml';
 import { articleBytes as LIMIT } from './editor-limits.mjs';
+import { pages, wordCount } from './editor-pages.mjs';
 
 const REPO = 'Liu-LuJia.github.io';
 const ROOT = 'https://api.github.com/repos/Liu-LuJia/' + REPO + '/contents/src/content/blog';
+const PAGE_ROOT = 'https://api.github.com/repos/Liu-LuJia/' + REPO + '/contents/src/site-content/';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHA = /^[0-9a-f]{40}$/;
 const utf8 = new TextEncoder();
+const pageSize=8;
+const summaries=new Map(); // Immutable Git blob SHA -> metadata only.
 export class EditorError extends Error {
   constructor(status, reason) { super(reason); this.status = status; }
 }
@@ -60,8 +64,9 @@ async function github(env, fetcher) {
   const {token} = await res.json();
   if (typeof token !== 'string' || !token) fail(503,'app_installation');
   return async (id,method='GET',body) => {
-    if (id !== null) checkSlug(id);
-    const path = ROOT + (id === null ? '' : '/'+id+'.md') + (method === 'GET' ? '?ref=main' : '');
+    if (id !== null && !pages.has(id)) checkSlug(id);
+    const resource=pages.has(id) ? PAGE_ROOT+pages.get(id).file : ROOT+(id===null?'':'/'+id+'.md');
+    const path=resource+(method==='GET'?'?ref=main':'');
     const result = await send(path,token,method,body,method==='GET' && id!==null?'application/vnd.github.object+json':undefined);
     if (result.status === 404 && id !== null && method === 'GET') return null;
     if ([409,422].includes(result.status) || (method === 'DELETE' && result.status === 404)) fail(409,'repository_conflict');
@@ -93,9 +98,10 @@ function splitFile(file) {
   if (doc.errors.length) fail(422,'invalid_frontmatter');
   return {doc,body:match[2]};
 }
-function fromFile(file) {
+function fromFile(file,page) {
   const {doc,body}=splitFile(file);
   const meta = doc.toJS({maxAliasCount:20});
+  if(page) return pageFields({title:meta?.title,description:meta?.description??'',eyebrow:meta?.eyebrow??'',note:meta?.note??'',body});
   if (!meta || typeof meta.title !== 'string' || !Array.isArray(meta.tags ?? [])) fail(422,'invalid_frontmatter');
   return {title:meta.title,description:meta.description ?? '',date:String(meta.date),category:meta.category ?? '随笔',tags:meta.tags ?? [],body};
 }
@@ -109,6 +115,16 @@ function toSource(fields,previous) {
     yaml = head.toString();
   } else yaml = stringify(meta);
   return '---\n'+yaml+'---\n'+body;
+}
+function pageFields(input,publish=false) {
+  const data={};
+  for(const [name,max] of Object.entries({title:240,description:2000,eyebrow:240,note:2000,body:LIMIT})){
+    if(typeof input?.[name]!=='string' || input[name].length>max) fail(400,'invalid_fields');
+    data[name]=name==='body'?input[name]:input[name].trim();
+  }
+  if(utf8.encode(JSON.stringify(data)).length>LIMIT) fail(413,'too_large');
+  if(publish && (!data.title || !data.body.trim())) fail(400,'page_fields_required');
+  return data;
 }
 function fields(input,publish=false) {
   if (!input || typeof input !== 'object') fail(400,'invalid_fields');
@@ -155,35 +171,68 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   const method=request.method;
   if (method!=='GET' && request.headers.get('X-Blog-CSRF')!==csrf) fail(403,'csrf');
   if (path==='capabilities' && method==='GET') return {canEdit:true,canPublish:appReady(env),csrf};
+  const offset=Number(new URL(request.url).searchParams.get('offset')??0);
+  if(!Number.isSafeInteger(offset) || offset<0)fail(400,'invalid_request');
   if (path==='drafts' && method==='GET') {
-    const {results}=await db.prepare('SELECT slug, json_extract(data,\'$.title\') AS title, modified, revision FROM article_draft WHERE owner=? ORDER BY modified DESC, slug').bind(owner).all();
-    return {items:results};
+    const {results}=await db.prepare("SELECT slug, json_extract(data,'$.title') AS title, json_extract(data,'$.date') AS date, modified, revision, base_sha AS baseSha FROM article_draft WHERE owner=? ORDER BY modified DESC, slug LIMIT ? OFFSET ?").bind(owner,pageSize+1,offset).all();
+    const items=results.slice(0,pageSize);
+    for(const item of items){
+      const row=await get("SELECT json_extract(data,'$.body') AS body FROM article_draft WHERE owner=? AND slug=? AND revision=?",owner,item.slug,item.revision);
+      if(row)item.count=wordCount(row.body);
+    }
+    return {items,next:results.length>pageSize?offset+pageSize:null};
   }
   if (path==='posts' && method==='GET') {
     const gh=await github(env,upstream);
     const files=await gh(null);
     if (!Array.isArray(files) || files.length>=1000) fail(503,'directory_limit');
-    return {items:files.filter(f=>f.type==='file' && f.name.endsWith('.md')).map(f=>f.name.slice(0,-3)).filter(id=>id.length<=90 && SLUG.test(id))};
+    const articles=files.filter(f=>f.type==='file' && /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(f.name) && f.name.length<=93);
+    const items=[];
+    for(const entry of articles.slice(offset,offset+pageSize)){
+      const slug=entry.name.slice(0,-3);
+      let sha=entry.sha, meta=summaries.get(sha);
+      if(!meta){
+        try {
+          const file=await gh(slug);
+          if(!file)continue;
+          sha=file.sha;
+          const fields=fromFile(file,false);
+          meta={title:fields.title,date:fields.date,count:wordCount(fields.body)};
+          if(summaries.size>=512)summaries.delete(summaries.keys().next().value);
+          summaries.set(sha,meta);
+        }catch(error){
+          if(!(error instanceof EditorError) || ![413,422].includes(error.status))throw error;
+          meta={title:slug};
+        }
+      }
+      const draft=await get('SELECT revision FROM article_draft WHERE owner=? AND slug=?',owner,slug);
+      items.push({slug,...meta,baseSha:sha,revision:draft?.revision??0});
+    }
+    return {items,next:articles.length>offset+pageSize?offset+pageSize:null};
   }
   const parts=path.split('/');
   if (parts.length!==2) fail(404,'not_found');
   const [action,id]=parts;
-  checkSlug(id);
+  const page=pages.has(id);
+  if(!page) checkSlug(id);
+  if(page && action==='delete') fail(405,'method');
+  const validate=page ? pageFields : fields;
   const columns=action==='document' || action==='publish' ? 'data, revision, base_sha' : 'revision, base_sha';
   const row=await get('SELECT '+columns+' FROM article_draft WHERE owner=? AND slug=?',owner,id);
   if (action==='document' && method==='GET') {
     if (row) return {draft:true,fields:JSON.parse(row.data),revision:row.revision,baseSha:row.base_sha};
     const gh=await github(env,upstream), file=await gh(id);
     if (!file) fail(404,'not_found');
-    return {draft:false,fields:fromFile(file),revision:0,baseSha:file.sha};
+    return {draft:false,fields:fromFile(file,page),revision:0,baseSha:file.sha};
   }
   if (method!=='POST') fail(405,'method');
   const input=await payload(request);
   const rev=input.revision;
   if (!Number.isSafeInteger(rev) || rev<0 || rev!== (row?.revision ?? 0)) fail(409,'draft_conflict');
   if (action==='save') {
-    const data=JSON.stringify(fields(input.fields));
+    const data=JSON.stringify(validate(input.fields));
     const base=input.baseSha;
+    if (page && !SHA.test(base??'')) fail(409,'repository_conflict');
     if (base!==null && (typeof base!=='string' || !SHA.test(base))) fail(400,'invalid_base');
     if (row && base!==row.base_sha) fail(409,'draft_conflict');
     // Random revisions avoid ABA when a deleted draft is recreated in another tab.
@@ -207,7 +256,7 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   const until=Date.now()+120000;
   if (row && !await get('UPDATE article_draft SET busy_until=? WHERE owner=? AND slug=? AND revision=? AND busy_until<=? RETURNING revision',until,owner,id,rev,Date.now())) fail(409,'draft_conflict');
   try {
-    const draft=action==='publish' ? fields(JSON.parse(row.data),true) : null;
+    const draft=action==='publish' ? validate(JSON.parse(row.data),true) : null;
     const gh=await github(env,upstream), file=await gh(id);
     const source=draft ? toSource(draft,file) : null;
     if (source!==null && utf8.encode(source).length>LIMIT) fail(413,'too_large');
@@ -224,7 +273,11 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
       publishedSha=result.content?.sha;
     }
     if (action==='publish' && !SHA.test(publishedSha ?? '')) fail(503,'repository_unavailable');
-    if (row) {
+    if (row && action==='delete' && input.keepDraft===true) {
+      // Deleting from the repository list leaves a private draft available for later publication.
+      const version=crypto.getRandomValues(new Uint32Array(1))[0]+1;
+      await get('UPDATE article_draft SET base_sha=NULL,revision=?,busy_until=0 WHERE owner=? AND slug=? AND revision=? AND busy_until=? RETURNING revision',version,owner,id,rev,until);
+    } else if (row) {
       await get('DELETE FROM article_draft WHERE owner=? AND slug=? AND revision=? AND busy_until=? RETURNING revision',owner,id,rev,until);
     }
     return action==='publish' ? {committed:true,baseSha:publishedSha} : {committed:true};
