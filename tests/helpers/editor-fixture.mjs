@@ -35,7 +35,7 @@ export function fixture(){
       const [h,p,s]=init.headers.Authorization.slice(7).split('.');
       assert.ok(verify('RSA-SHA256',Buffer.from(h+'.'+p),publicKey,Buffer.from(s,'base64url')));
       assert.equal(JSON.parse(Buffer.from(p,'base64url')).iss,'123');
-      return Response.json({token:'test-installation-access'});
+      return Response.json({token:'test-installation-access',expires_at:new Date(Date.now()+3600000).toISOString()});
     }
     assert.equal(init.headers.Authorization,'Bearer test-installation-access');
     const u=new URL(url);

@@ -1,37 +1,7 @@
-import { unified } from 'unified';
-import parse from 'remark-parse';
-import math from 'remark-math';
-import gfm from 'remark-gfm';
-import toHtml from 'remark-rehype';
-import katex from 'rehype-katex';
-import serialize from 'rehype-stringify';
 import { markdownHistory } from './history.js';
 import { articleLimitLabel } from '../editor-limits.mjs';
-import { pages, wordCount } from '../editor-pages.mjs';
+import { pages } from '../editor-pages.mjs';
 
-const blog='https://liu-lujia.github.io';
-function safeUrls() {
-  return tree=>{
-    function visit(node) {
-      if (node.tagName==='img' || node.tagName==='a') {
-        const key=node.tagName==='img'?'src':'href';
-        const value=node.properties[key];
-        delete node.properties[key];
-        try {
-          const url=new URL(value,blog+'/');
-          if (typeof value==='string' && url.protocol==='https:') node.properties[key]=url.href;
-        } catch {}
-        if (node.tagName==='img') node.properties.referrerPolicy='no-referrer';
-        else {node.properties.target='_blank';node.properties.rel=['noopener','noreferrer'];}
-      }
-      node.children?.forEach(visit);
-    }
-    visit(tree);
-  };
-}
-// Raw HTML is dropped before rendering. MathML uses the browser's own math fonts.
-const renderer=unified().use(parse).use(gfm).use(math).use(toHtml).use(safeUrls)
-  .use(katex,{output:'mathml',trust:false,maxExpand:500,throwOnError:false}).use(serialize);
 const el=id=>document.getElementById(id);
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 let themeChoice;
@@ -85,13 +55,58 @@ function matches(a,b){
 }
 function dirty(fields=readFields()){return !!doc && (el('slug').value.trim()!==doc.slug || !matches(fields,stored));}
 const history=markdownHistory(el('body'),edited);
-function renderPreview(){
-  const fields=readFields();
-  el('preview-title').textContent=fields.title || '未命名';
-  el('preview-meta').textContent=[fields.date?.slice(0,10),wordCount(fields.body).toLocaleString('zh-CN')+' 字'].filter(Boolean).join(' · ');
-  try {el('preview').innerHTML=String(renderer.processSync(el('body').value));}
-  catch {el('preview').textContent='暂时无法渲染此段 Markdown。';}
+const narrow = matchMedia('(max-width:760px)');
+let previewWorker, rendering, renderedBody, renderedCount, nextPreview = 0;
+function previewVisible(){
+  return doc && (!narrow.matches || el('panes').classList.contains('show-preview'));
 }
+function previewHeader(){
+  el('preview-title').textContent=el('title').value || '未命名';
+  const date=pages.has(doc?.slug)?'':el('date').value.slice(0,10);
+  el('preview-meta').textContent=[date, renderedCount==null?'':renderedCount.toLocaleString('zh-CN')+' 字'].filter(Boolean).join(' · ');
+}
+function updatePreview(html){
+  const target=el('preview'), template=document.createElement('template');
+  template.innerHTML=html;
+  let first=target.firstChild, last=target.lastChild;
+  const fragment=template.content;
+  while(first && fragment.firstChild && first.isEqualNode(fragment.firstChild)){
+    fragment.firstChild.remove();first=first.nextSibling;
+  }
+  if(!first){target.append(fragment);return;}
+  while(last && last!==first && fragment.lastChild && last.isEqualNode(fragment.lastChild)){
+    fragment.lastChild.remove();last=last.previousSibling;
+  }
+  const range=document.createRange();
+  range.setStartBefore(first);range.setEndAfter(last);range.deleteContents();range.insertNode(fragment);
+}
+function renderPreview(){
+  if(!previewVisible())return;
+  previewHeader();
+  const body=el('body').value;
+  if(rendering || body===renderedBody)return;
+  const job={id:++nextPreview,body,doc};
+  if(!body){el('preview').replaceChildren();renderedBody='';renderedCount=0;previewHeader();return;}
+  function failed(){
+    previewWorker?.terminate();previewWorker=undefined;rendering=undefined;
+    if(previewVisible())el('preview').textContent='暂时无法渲染此段 Markdown。';
+  }
+  try{
+    if(!previewWorker){
+      previewWorker=new Worker('/v2/preview-worker.js');
+      previewWorker.onerror=failed;
+      previewWorker.onmessage=({data})=>{
+        const done=rendering;rendering=undefined;
+        if(!done || data.id!==done.id || !previewVisible())return;
+        if(done.doc!==doc || done.body!==el('body').value){renderPreview();return;}
+        if(data.error){failed();return;}
+        updatePreview(data.html);renderedBody=done.body;renderedCount=data.count;previewHeader();
+      };
+    }
+    rendering=job;previewWorker.postMessage({id:job.id,body});
+  }catch{failed();}
+}
+narrow.addEventListener('change',renderPreview);
 function mode(preview){
   el('panes').classList.toggle('show-preview',preview);
   el('edit-tab').setAttribute('aria-pressed',String(!preview));el('preview-tab').setAttribute('aria-pressed',String(preview));
@@ -100,11 +115,15 @@ function controls(){
   el('fields').disabled=busy;el('body').disabled=busy;
   el('slug').disabled=busy || saving || !!doc?.revision || !!doc?.baseSha;
   for(const id of ['save','discard','delete','publish','back','new','about','welcome']) el(id).disabled=busy;
-  const fields=readFields(), unsaved=dirty(fields);
-  el('publish').disabled=busy || !configured || conflicted || matches(fields,published) || (!doc?.revision && !unsaved);
+  updateSaveButtons(readFields());
   el('delete').hidden=!doc?.baseSha || pages.has(doc.slug);el('discard').hidden=!doc?.revision;
-  el('save').disabled=busy || saving || conflicted || !unsaved;
   history.updateButtons();
+}
+function updateSaveButtons(fields){
+  const unsaved=dirty(fields);
+  el('publish').disabled=busy || !configured || conflicted || matches(fields,published) || (!doc?.revision && !unsaved);
+  el('save').disabled=busy || saving || conflicted || !unsaved;
+  return unsaved;
 }
 const icons={discard:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',publish:'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5'};
 function listAction(li,op,item,label){
@@ -142,10 +161,10 @@ async function list(id,offset=0){
 async function library(){
   clearTimeout(saveTimer);doc=null;stored=published=null;conflicted=false;
   el('workspace').hidden=true;el('library').hidden=false;
-  for(const id of ['drafts','posts']){
+  await Promise.all(['drafts','posts'].map(async id=>{
     el(id).replaceChildren();el('more-'+id).hidden=true;
     try{await list(id);}catch(e){notice(e.message);}
-  }
+  }));
 }
 function display(slug,data) {
   clearTimeout(saveTimer);conflicted=false;doc={slug,revision:data.revision,baseSha:data.baseSha};
@@ -161,6 +180,7 @@ function display(slug,data) {
   el('library').hidden=true;el('workspace').hidden=false;
   stored=readFields();published=data.baseSha && !data.revision ? stored : null;
   history.reset();status(data.revision?'草稿已保存 · 私有':data.baseSha?(page?'页面已发布':'文章已发布'):'新草稿');
+  clearTimeout(previewTimer);renderedBody=renderedCount=undefined;el('preview').replaceChildren();
   mode(false);renderPreview();controls();notice('');
 }
 async function openDoc(id){display(id,await api('document/'+(pages.has(id)?id:encodeURIComponent(id))));}
@@ -186,13 +206,13 @@ function flush(){
   return pending;
 }
 function edited(){
-  controls();clearTimeout(saveTimer);
+  const unsaved=updateSaveButtons(readFields());clearTimeout(saveTimer);
   if(!conflicted){
-    status(dirty()?'有待保存的修改':doc.revision?'草稿已保存 · 私有':doc.baseSha?(pages.has(doc.slug)?'页面已发布':'文章已发布'):'新草稿');
-    if(dirty())saveTimer=setTimeout(()=>flush().catch(()=>{}),900);
+    status(unsaved?'有待保存的修改':doc.revision?'草稿已保存 · 私有':doc.baseSha?(pages.has(doc.slug)?'页面已发布':'文章已发布'):'新草稿');
+    if(unsaved)saveTimer=setTimeout(()=>flush().catch(()=>{}),900);
   }
   clearTimeout(previewTimer);
-  if(!matchMedia('(max-width:760px)').matches || el('panes').classList.contains('show-preview'))previewTimer=setTimeout(renderPreview,300);
+  if(previewVisible())previewTimer=setTimeout(renderPreview,300);
 }
 async function action(fn){
   if(busy)return;
@@ -212,7 +232,7 @@ for(const [name,left,right,sample] of formats){
     input.setSelectionRange(start+left.length,start+left.length+content.length);history.capture();edited();
   };el('toolbar').append(b);
 }
-el('edit-tab').onclick=()=>mode(false);el('preview-tab').onclick=()=>{renderPreview();mode(true);};
+el('edit-tab').onclick=()=>mode(false);el('preview-tab').onclick=()=>{mode(true);renderPreview();};
 el('add-cell').onclick=()=>{
   if(busy || doc?.slug!=='@welcome')return;
   const input=el('body'), end=input.value.length;

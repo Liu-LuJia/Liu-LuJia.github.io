@@ -79,7 +79,7 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     return callback(request, env, upstream, now);
   }
   const editor = path.startsWith('/v2/editor/');
-  if (!editor && !['/v2/author','/v2/session','/v2/logout','/v2/author.js','/v2/author.css'].includes(path)) return json({error:'not_found'},404);
+  if (!editor && !['/v2/author','/v2/session','/v2/logout','/v2/author.js','/v2/author.css','/v2/preview-worker.js'].includes(path)) return json({error:'not_found'},404);
   if (!editor && request.method !== (path === '/v2/logout' ? 'POST' : 'GET')) return json({error:'method'},405);
   if ((origin && origin !== API) || (request.method !== 'GET' && origin !== API)) return json({error:'origin'},403);
   const session = await ownerSession(request,db,now);
@@ -104,9 +104,10 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     return response;
   }
   if (path==='/v2/author.js') return reply(assets.js,200,{'Content-Type':'text/javascript;charset=utf-8'});
+  if (path==='/v2/preview-worker.js') return reply(assets.preview,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/author.css') return reply(assets.css,200,{'Content-Type':'text/css;charset=utf-8'});
   return reply(assets.html,200,{'Content-Type':'text/html;charset=utf-8',
-    'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
 }
 // Log only labels chosen by this module, a fresh diagnostic ID and numeric HTTP status.
 // Never pass an exception, URL, request/response, DB row or OAuth value to the logger.

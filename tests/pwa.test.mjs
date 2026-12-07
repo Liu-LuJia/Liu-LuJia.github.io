@@ -43,3 +43,25 @@ test('service worker requests fresh documents and never handles cross-origin or 
   assert.equal(dispatch('https://github.com/login/oauth/authorize','GET','navigate'),false);
   assert.ok(calls.every(([,cache])=>cache==='no-store'));assert.equal(calls.length,4);
 });
+
+
+test('navigation intent is public-only, consumed once and bypassed for reloads',async()=>{
+  const site='https://blog.test', handlers=new Map(), calls=[];
+  vm.runInNewContext(await readFile('dist/sw.js','utf8'),{
+    URL,AbortSignal,setTimeout:()=>{},self:{location:new URL(site),addEventListener:(name,fn)=>handlers.set(name,fn)},
+    fetch:async(input,init)=>{calls.push(init);return new Response('ok',{headers:{'Content-Type':'text/html'}});}
+  });
+  const source={id:'tab',url:site+'/'};
+  async function warm(path){
+    let wait=Promise.resolve();handlers.get('message')({source,data:{type:'public-navigation',path},waitUntil:p=>{wait=p;}});await wait;
+  }
+  async function navigate(cache){
+    let result;handlers.get('fetch')({replacesClientId:source.id,request:{url:site+'/archive/',method:'GET',mode:'navigate',cache},respondWith:p=>{result=p;}});await result;
+  }
+  for(const path of ['/admin/','/v2/editor/drafts','//outside/','/posts/../admin/','/archive/?q=1'])await warm(path);
+  assert.equal(calls.length,0);
+  await warm('/archive/');await warm('/archive/');await navigate('default');
+  assert.equal(calls.length,1);assert.equal(calls[0].credentials,'omit');assert.equal(calls[0].cache,'no-store');
+  await navigate('default');assert.equal(calls.length,2);
+  await warm('/archive/');await navigate('reload');assert.equal(calls.length,4);
+});

@@ -14,6 +14,7 @@ function render(active: boolean, message: string) {
   if (tools) tools.hidden = !active;
   if (login) login.hidden = active;
   if (!menu) return;
+  if (menu.hidden === !active && menu.childElementCount === Number(active)) return;
   menu.replaceChildren();
   if (active) {
     const link = document.createElement('a');
@@ -40,18 +41,26 @@ async function fetchDisplayStatus(display: string) {
   return data as {active:boolean; expiresAt:number|null};
 }
 
+let pending: {display:string; result:ReturnType<typeof fetchDisplayStatus>} | undefined;
+function statusFor(display:string) {
+  if(pending?.display===display)return pending.result;
+  const result=fetchDisplayStatus(display).finally(()=>{if(pending?.result===result)pending=undefined;});
+  pending={display,result};
+  return result;
+}
+
 async function refresh() {
   const number = ++refreshNumber;
   clearTimeout(timer);
   try {
     const display = localStorage.getItem(key);
     if (!display) { render(false,'使用 GitHub 作者账号登录。'); return; }
-    const data = await fetchDisplayStatus(display);
+    const data = await statusFor(display);
     if (number !== refreshNumber) return;
     const left = (data.expiresAt ?? 0) - Date.now();
     const active = data.active && left > 0;
     render(active,active ? 'Liu-LuJia · 作者' : '使用 GitHub 作者账号登录。');
-    if (active) timer = setTimeout(() => void refresh(),Math.min(left,60000));
+    if (active && !document.hidden) timer = setTimeout(() => void refresh(),Math.min(left,60000));
   } catch {
     if (number === refreshNumber) render(false,'暂时无法确认作者状态，请稍后重试。');
   }
@@ -65,7 +74,6 @@ login?.addEventListener('submit', async event => {
   try {
     const display = crypto.randomUUID();
     if (notice) notice.textContent = '正在连接认证服务…';
-    await fetchDisplayStatus(display);
     localStorage.setItem(key,display);
     login.querySelector<HTMLInputElement>('[name="display"]')!.value = display;
     login.submit();
@@ -77,4 +85,4 @@ login?.addEventListener('submit', async event => {
 void refresh();
 window.addEventListener('pageshow',event => { if (event.persisted) void refresh(); });
 window.addEventListener('storage',event => { if (event.key === key || event.key === null) void refresh(); });
-document.addEventListener('visibilitychange',() => { if (!document.hidden) void refresh(); });
+document.addEventListener('visibilitychange',() => { if (document.hidden) clearTimeout(timer); else void refresh(); });

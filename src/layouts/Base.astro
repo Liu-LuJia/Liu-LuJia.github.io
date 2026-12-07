@@ -33,6 +33,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     <meta property="og:locale" content="zh_CN" />
     {date && <meta property="article:published_time" content={date.toISOString()} />}
     <meta name="twitter:card" content="summary" />
+    <slot name="head" />
     <title>{fullTitle}</title>
     <script is:inline>
       (() => {
@@ -65,6 +66,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss.xml">RSS</a><a href={site.github}>GitHub</a></div></footer>}
     <script>
       import "../admin/client";
+      import "../lib/navigation-intent";
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
       }

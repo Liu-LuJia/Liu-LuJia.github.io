@@ -33,7 +33,7 @@ const posts = await getPosts();
       if (announce) status.textContent = `已按时间${ascending ? '正序' : '倒序'}排列`;
     }
     try { ascending = localStorage.getItem('post-order') === 'asc'; } catch {}
-    applyOrder();
+    if (ascending) applyOrder();
     button.addEventListener('click', () => {
       ascending = !ascending; applyOrder(true);
       try { localStorage.setItem('post-order', ascending ? 'asc' : 'desc'); } catch {}

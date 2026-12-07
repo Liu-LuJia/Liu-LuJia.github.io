@@ -10,8 +10,15 @@ export function markdownHistory(input,onChange) {
     const next=input.value;
     if(previous===next || composing)return;
     let start=0,left=previous.length,right=next.length;
-    while(start<left && start<right && previous[start]===next[start])start++;
-    while(left>start && right>start && previous[left-1]===next[right-1]){left--;right--;}
+    // Most edits replace the previous selection. Validate with native string comparisons;
+    // keep the full diff for IME replacements, backspace and browser corrections.
+    const [a,b]=before, end=b+right-left;
+    if(end>=a && end<=right && next.startsWith(previous.slice(0,a)) && next.endsWith(previous.slice(b))){
+      start=a;left=b;right=end;
+    }else{
+      while(start<left && start<right && previous[start]===next[start])start++;
+      while(left>start && right>start && previous[left-1]===next[right-1]){left--;right--;}
+    }
     const removed=previous.slice(start,left), inserted=next.slice(start,right);
     for(const item of redo)weight-=item.cost;
     redo.length=0;

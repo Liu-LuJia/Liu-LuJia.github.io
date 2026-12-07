@@ -12,7 +12,10 @@ export default defineConfig({
   integrations: [sitemap({ filter: (page) => !/\/(admin|404)\/?$/.test(page) && !page.includes('/categories/') })],
   markdown: {
     processor: unified({
-      remarkPlugins: [remarkMath],
+      remarkPlugins: [remarkMath, () => (tree, file) => {
+        const hasMath = node => node.type === 'math' || node.type === 'inlineMath' || (node.type === 'code' && node.lang === 'math') || !!node.children?.some(hasMath);
+        file.data.astro.frontmatter.hasMath = hasMath(tree);
+      }],
       rehypePlugins: [[rehypeKatex, { strict: 'warn', trust: false }]],
     }),
     shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, wrap: false },

@@ -9,6 +9,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHA = /^[0-9a-f]{40}$/;
 const utf8 = new TextEncoder();
 const pageSize=8;
+const installationTokens=new WeakMap(); // Server memory, bounded by GitHub expiry and the current bindings.
 const summaries=new Map(); // Immutable Git blob SHA -> metadata only.
 export class EditorError extends Error {
   constructor(status, reason) { super(reason); this.status = status; }
@@ -42,15 +43,6 @@ export const appReady = env => !!(env.GH_APP_ID && env.GH_INSTALLATION_ID && env
 async function github(env, fetcher) {
   if (!appReady(env)) fail(503,'app_not_configured');
   if (!/^\d+$/.test(env.GH_APP_ID) || !/^\d+$/.test(env.GH_INSTALLATION_ID)) fail(503,'app_configuration');
-  const now = Math.floor(Date.now()/1000);
-  const claims = [ {alg:'RS256',typ:'JWT'}, {iat:now-60,exp:now+480,iss:String(env.GH_APP_ID)} ];
-  const input = claims.map(c=>web64(utf8.encode(JSON.stringify(c)))).join('.');
-  let signature;
-  try {
-    const key = signingKey(env.GH_PRIVATE_KEY);
-    const signer = await crypto.subtle.importKey('pkcs8',key,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
-    signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',signer,utf8.encode(input));
-  } catch { fail(503,'app_key'); }
   async function send(url,token,method,body,accept='application/vnd.github+json') {
     try {
       return await fetcher(url,{method,redirect:'manual',signal:AbortSignal.timeout(12000),
@@ -58,16 +50,34 @@ async function github(env, fetcher) {
           Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body && JSON.stringify(body)});
     } catch { fail(503,'github_unavailable'); }
   }
-  const res = await send('https://api.github.com/app/installations/'+env.GH_INSTALLATION_ID+'/access_tokens',
-    input+'.'+web64(new Uint8Array(signature)),'POST',{repositories:[REPO],permissions:{contents:'write'}});
-  if (!res.ok) fail(503,'app_installation');
-  const {token} = await res.json();
-  if (typeof token !== 'string' || !token) fail(503,'app_installation');
+  async function installationToken(){
+    const cached=installationTokens.get(env);
+    if(cached && cached.until>Date.now())return cached.token;
+    const now = Math.floor(Date.now()/1000);
+    const claims = [ {alg:'RS256',typ:'JWT'}, {iat:now-60,exp:now+480,iss:String(env.GH_APP_ID)} ];
+    const input = claims.map(c=>web64(utf8.encode(JSON.stringify(c)))).join('.');
+    let signature;
+    try {
+      const key = signingKey(env.GH_PRIVATE_KEY);
+      const signer = await crypto.subtle.importKey('pkcs8',key,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+      signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',signer,utf8.encode(input));
+    } catch { fail(503,'app_key'); }
+    const res = await send('https://api.github.com/app/installations/'+env.GH_INSTALLATION_ID+'/access_tokens',
+      input+'.'+web64(new Uint8Array(signature)),'POST',{repositories:[REPO],permissions:{contents:'write'}});
+    if (!res.ok) fail(503,'app_installation');
+    const {token,expires_at} = await res.json();
+    if (typeof token !== 'string' || !token) fail(503,'app_installation');
+    const until=Math.min(Date.now()+300000, Date.parse(expires_at)-60000);
+    if(until>Date.now())installationTokens.set(env,{token,until});
+    return token;
+  }
+  const token=await installationToken();
   return async (id,method='GET',body) => {
     if (id !== null && !pages.has(id)) checkSlug(id);
     const resource=pages.has(id) ? PAGE_ROOT+pages.get(id).file : ROOT+(id===null?'':'/'+id+'.md');
     const path=resource+(method==='GET'?'?ref=main':'');
     const result = await send(path,token,method,body,method==='GET' && id!==null?'application/vnd.github.object+json':undefined);
+    if (result.status === 401 && installationTokens.get(env)?.token===token)installationTokens.delete(env);
     if (result.status === 404 && id !== null && method === 'GET') return null;
     if ([409,422].includes(result.status) || (method === 'DELETE' && result.status === 404)) fail(409,'repository_conflict');
     if (!result.ok) fail(503,'repository_unavailable');
@@ -174,11 +184,15 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   const offset=Number(new URL(request.url).searchParams.get('offset')??0);
   if(!Number.isSafeInteger(offset) || offset<0)fail(400,'invalid_request');
   if (path==='drafts' && method==='GET') {
-    const {results}=await db.prepare("SELECT slug, json_extract(data,'$.title') AS title, json_extract(data,'$.date') AS date, modified, revision, base_sha AS baseSha FROM article_draft WHERE owner=? ORDER BY modified DESC, slug LIMIT ? OFFSET ?").bind(owner,pageSize+1,offset).all();
+    const {results}=await db.prepare("SELECT slug, json_extract(data,'$.title') AS title, json_extract(data,'$.date') AS date, json_extract(data,'$._count') AS count, CASE WHEN json_extract(data,'$._count') IS NULL AND length(CAST(data AS BLOB)) < 120000 THEN json_extract(data,'$.body') END AS legacy_body, modified, revision, base_sha AS baseSha FROM article_draft WHERE owner=? ORDER BY modified DESC, slug LIMIT ? OFFSET ?").bind(owner,pageSize+1,offset).all();
     const items=results.slice(0,pageSize);
     for(const item of items){
-      const row=await get("SELECT json_extract(data,'$.body') AS body FROM article_draft WHERE owner=? AND slug=? AND revision=?",owner,item.slug,item.revision);
-      if(row)item.count=wordCount(row.body);
+      if(item.count==null){
+        // Keep older, very large drafts below D1's per-result limits.
+        const body=item.legacy_body ?? (await get("SELECT json_extract(data,'$.body') AS body FROM article_draft WHERE owner=? AND slug=? AND revision=?",owner,item.slug,item.revision))?.body;
+        if(body!=null)item.count=wordCount(body);
+      }
+      delete item.legacy_body;
     }
     return {items,next:results.length>pageSize?offset+pageSize:null};
   }
@@ -187,14 +201,21 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
     const files=await gh(null);
     if (!Array.isArray(files) || files.length>=1000) fail(503,'directory_limit');
     const articles=files.filter(f=>f.type==='file' && /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(f.name) && f.name.length<=93);
-    const items=[];
-    for(const entry of articles.slice(offset,offset+pageSize)){
+    const entries=articles.slice(offset,offset+pageSize);
+    const ids=entries.map(entry=>entry.name.slice(0,-3));
+    const revisions=new Map();
+    if(ids.length){
+      const placeholders=ids.map(()=>'?').join(',');
+      const {results}=await db.prepare('SELECT slug,revision FROM article_draft WHERE owner=? AND slug IN ('+placeholders+')').bind(owner,...ids).all();
+      for(const row of results)revisions.set(row.slug,row.revision);
+    }
+    async function summary(entry){
       const slug=entry.name.slice(0,-3);
       let sha=entry.sha, meta=summaries.get(sha);
       if(!meta){
         try {
           const file=await gh(slug);
-          if(!file)continue;
+          if(!file)return null;
           sha=file.sha;
           const fields=fromFile(file,false);
           meta={title:fields.title,date:fields.date,count:wordCount(fields.body)};
@@ -205,8 +226,13 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
           meta={title:slug};
         }
       }
-      const draft=await get('SELECT revision FROM article_draft WHERE owner=? AND slug=?',owner,slug);
-      items.push({slug,...meta,baseSha:sha,revision:draft?.revision??0});
+      return {slug,...meta,baseSha:sha,revision:revisions.get(slug)??0};
+    }
+    const items=[];
+    // Limit concurrent large blob decodes and keep repository ordering.
+    for(let i=0;i<entries.length;i+=2){
+      const pair=await Promise.all(entries.slice(i,i+2).map(summary));
+      items.push(...pair.filter(Boolean));
     }
     return {items,next:articles.length>offset+pageSize?offset+pageSize:null};
   }
@@ -220,7 +246,10 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   const columns=action==='document' || action==='publish' ? 'data, revision, base_sha' : 'revision, base_sha';
   const row=await get('SELECT '+columns+' FROM article_draft WHERE owner=? AND slug=?',owner,id);
   if (action==='document' && method==='GET') {
-    if (row) return {draft:true,fields:JSON.parse(row.data),revision:row.revision,baseSha:row.base_sha};
+    if (row) {
+      const fields=JSON.parse(row.data);delete fields._count;
+      return {draft:true,fields,revision:row.revision,baseSha:row.base_sha};
+    }
     const gh=await github(env,upstream), file=await gh(id);
     if (!file) fail(404,'not_found');
     return {draft:false,fields:fromFile(file,page),revision:0,baseSha:file.sha};
@@ -230,7 +259,8 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   const rev=input.revision;
   if (!Number.isSafeInteger(rev) || rev<0 || rev!== (row?.revision ?? 0)) fail(409,'draft_conflict');
   if (action==='save') {
-    const data=JSON.stringify(validate(input.fields));
+    const normalized=validate(input.fields);
+    const data=JSON.stringify({...normalized,_count:wordCount(normalized.body)});
     const base=input.baseSha;
     if (page && !SHA.test(base??'')) fail(409,'repository_conflict');
     if (base!==null && (typeof base!=='string' || !SHA.test(base))) fail(400,'invalid_base');

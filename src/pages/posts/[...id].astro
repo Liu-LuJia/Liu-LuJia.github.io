@@ -1,6 +1,6 @@
 ---
 import { render } from 'astro:content';
-import 'katex/dist/katex.min.css';
+import mathStyles from 'katex/dist/katex.min.css?url';
 import ArticleToc from '../../components/ArticleToc.astro';
 import Base from '../../layouts/Base.astro';
 import { getPosts, postUrl, formatDate, taxonomyUrl } from '../../lib/content';
@@ -9,10 +9,11 @@ export async function getStaticPaths() {
   return posts.map((post, index) => ({ params: { id: post.id }, props: { post, newer: posts[index - 1], older: posts[index + 1] } }));
 }
 const { post, newer, older } = Astro.props;
-const { Content, headings } = await render(post);
+const { Content, headings, remarkPluginFrontmatter } = await render(post);
 const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
 ---
 <Base title={post.data.title} description={post.data.description} article date={post.data.date}>
+  {remarkPluginFrontmatter.hasMath && <link slot="head" rel="stylesheet" href={mathStyles} />}
   <div class:list={['article-layout', { 'no-toc': !toc.length }]}>
     <article class="article">
       <div class="article-meta-row">
