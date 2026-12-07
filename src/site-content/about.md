@@ -16,6 +16,18 @@ note: 博客刚刚开始。当前标记为「示例文章」的内容用于展�
 
 > 慢一点也没关系，重要的是持续记录。
 
+## Skills
+
+
+|   Others  |     |
+| --- | --- |
+|  Languages   |   `Ced` `python` `Cgbfcvd` `pydsthon`   |
+| Backend    |     |
+|  Frontend   |     |
+
+
+
+
 ## 保持联系
 
 你可以在 [GitHub](https://github.com/Liu-LuJia) 找到我，或通过 [RSS](/rss.xml) 订阅新的文章。
