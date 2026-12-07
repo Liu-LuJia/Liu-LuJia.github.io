@@ -19,7 +19,11 @@ function render(active: boolean, message: string) {
     const link = document.createElement('a');
     const post = menu.dataset.post;
     link.href = api+'/v2/author'+(post ? '?post='+encodeURIComponent(post) : '');
-    link.textContent = post ? '编辑文章' : '文章管理';
+    link.title = post ? '编辑文章' : '文章管理';
+    link.setAttribute('aria-label',link.title);
+    link.className = 'icon-button';
+    const shape = post ? 'm4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4' : 'M9 5h11M9 12h11M9 19h11M4 5h.1M4 12h.1M4 19h.1';
+    link.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+shape+'"/></svg>';
     menu.append(link);
   }
   menu.hidden = !active;

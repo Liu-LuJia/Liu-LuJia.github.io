@@ -1,10 +1,10 @@
 import { parseDocument, stringify } from 'yaml';
+import { articleBytes as LIMIT } from './editor-limits.mjs';
 
 const REPO = 'Liu-LuJia.github.io';
 const ROOT = 'https://api.github.com/repos/Liu-LuJia/' + REPO + '/contents/src/content/blog';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHA = /^[0-9a-f]{40}$/;
-const LIMIT = 180000;
 const utf8 = new TextEncoder();
 export class EditorError extends Error {
   constructor(status, reason) { super(reason); this.status = status; }
@@ -47,10 +47,10 @@ async function github(env, fetcher) {
     const signer = await crypto.subtle.importKey('pkcs8',key,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
     signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',signer,utf8.encode(input));
   } catch { fail(503,'app_key'); }
-  async function send(url,token,method,body) {
+  async function send(url,token,method,body,accept='application/vnd.github+json') {
     try {
       return await fetcher(url,{method,redirect:'manual',signal:AbortSignal.timeout(12000),
-        headers:{'User-Agent':'Lujia-author','X-GitHub-Api-Version':'2022-11-28',Accept:'application/vnd.github+json',
+        headers:{'User-Agent':'Lujia-author','X-GitHub-Api-Version':'2022-11-28',Accept:accept,
           Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body && JSON.stringify(body)});
     } catch { fail(503,'github_unavailable'); }
   }
@@ -62,31 +62,45 @@ async function github(env, fetcher) {
   return async (id,method='GET',body) => {
     if (id !== null) checkSlug(id);
     const path = ROOT + (id === null ? '' : '/'+id+'.md') + (method === 'GET' ? '?ref=main' : '');
-    const result = await send(path,token,method,body);
+    const result = await send(path,token,method,body,method==='GET' && id!==null?'application/vnd.github.object+json':undefined);
     if (result.status === 404 && id !== null && method === 'GET') return null;
     if ([409,422].includes(result.status) || (method === 'DELETE' && result.status === 404)) fail(409,'repository_conflict');
     if (!result.ok) fail(503,'repository_unavailable');
-    return result.json();
+    const data=await result.json();
+    if (method==='GET' && data.type==='file') {
+      if (data.size>LIMIT) fail(413,'too_large');
+      if (data.encoding==='none' && SHA.test(data.sha)) {
+        // GitHub omits inline content above 1 MiB. Read the immutable blob we just inspected.
+        const blob=await send('https://api.github.com/repos/Liu-LuJia/'+REPO+'/git/blobs/'+data.sha,token,'GET');
+        if (!blob.ok) fail(503,'repository_unavailable');
+        const body=await blob.json();
+        if (body.sha!==data.sha || body.size!==data.size || body.encoding!=='base64') fail(503,'repository_unavailable');
+        Object.assign(data,{encoding:body.encoding,content:body.content});
+      }
+    }
+    return data;
   };
 }
-function fromFile(file) {
+function splitFile(file) {
   if (file?.type !== 'file' || file.encoding !== 'base64' || file.size > LIMIT || !SHA.test(file.sha)) fail(422,'unsupported_file');
-  const source = new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(file.content), c=>c.charCodeAt(0)));
+  const binary=atob(file.content);
+  const bytes=new Uint8Array(binary.length);
+  for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);
+  const source = new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n([\s\S]*)$/.exec(source);
   if (!match) fail(422,'invalid_frontmatter');
   const doc = parseDocument(match[1]);
   if (doc.errors.length) fail(422,'invalid_frontmatter');
+  return {doc,body:match[2]};
+}
+function fromFile(file) {
+  const {doc,body}=splitFile(file);
   const meta = doc.toJS({maxAliasCount:20});
   if (!meta || typeof meta.title !== 'string' || !Array.isArray(meta.tags ?? [])) fail(422,'invalid_frontmatter');
-  return {title:meta.title,description:meta.description ?? '',date:String(meta.date),category:meta.category ?? '随笔',tags:meta.tags ?? [],body:match[2]};
+  return {title:meta.title,description:meta.description ?? '',date:String(meta.date),category:meta.category ?? '随笔',tags:meta.tags ?? [],body};
 }
 function toSource(fields,previous) {
-  let head;
-  if (previous) {
-    fromFile(previous);
-    const raw = new TextDecoder().decode(Uint8Array.from(atob(previous.content),c=>c.charCodeAt(0)));
-    head = parseDocument(/^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)[1]);
-  }
+  const head=previous ? splitFile(previous).doc : null;
   const {body,...meta} = fields;
   let yaml;
   if (head) {
@@ -155,7 +169,8 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   if (parts.length!==2) fail(404,'not_found');
   const [action,id]=parts;
   checkSlug(id);
-  const row=await get('SELECT data, revision, base_sha FROM article_draft WHERE owner=? AND slug=?',owner,id);
+  const columns=action==='document' || action==='publish' ? 'data, revision, base_sha' : 'revision, base_sha';
+  const row=await get('SELECT '+columns+' FROM article_draft WHERE owner=? AND slug=?',owner,id);
   if (action==='document' && method==='GET') {
     if (row) return {draft:true,fields:JSON.parse(row.data),revision:row.revision,baseSha:row.base_sha};
     const gh=await github(env,upstream), file=await gh(id);
@@ -200,16 +215,19 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
     // A retry may find the intended state already committed before D1 cleanup finished.
     const alreadyApplied=action==='publish' && file && file.content?.replace(/\s/g,'')===encoded;
     if (!alreadyApplied && (file?.sha ?? null)!==base) fail(409,'repository_conflict');
+    let publishedSha=file?.sha;
     if (!alreadyApplied) {
       const change={message:(action==='delete'?'Delete ':'Publish ')+id,branch:'main'};
       if (base) change.sha=base;
       if (encoded!==null) change.content=encoded;
-      await gh(id,action==='publish'?'PUT':'DELETE',change);
+      const result=await gh(id,action==='publish'?'PUT':'DELETE',change);
+      publishedSha=result.content?.sha;
     }
+    if (action==='publish' && !SHA.test(publishedSha ?? '')) fail(503,'repository_unavailable');
     if (row) {
       await get('DELETE FROM article_draft WHERE owner=? AND slug=? AND revision=? AND busy_until=? RETURNING revision',owner,id,rev,until);
     }
-    return {committed:true};
+    return action==='publish' ? {committed:true,baseSha:publishedSha} : {committed:true};
   } finally {
     if (row) await db.prepare('UPDATE article_draft SET busy_until=0 WHERE owner=? AND slug=? AND revision=? AND busy_until=?').bind(owner,id,rev,until).run();
   }

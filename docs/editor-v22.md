@@ -40,14 +40,14 @@ CREATE TABLE IF NOT EXISTS article_draft (
 1. 在无痕窗口打开首页和文章，管理入口应隐藏。直接访问 Worker 的 `/v2/editor/drafts` 应返回 401。
 2. 从 [作者登录页](https://liu-lujia.github.io/admin/) 用现有账号登录。首页会出现“文章管理”，文章页会出现“编辑文章”。点击入口后在 Worker 顶层页面操作；登录 Cookie 以第一方方式发送。
 3. 打开“新建文章”，按需修改自动生成的文章路径。路径在首次保存后固定，支持英文小写字母、数字和连字符。填写标题、日期、分类、摘要及标签。在正文试写公式、围栏代码与图片。图片工具插入 Markdown 图片地址，可使用 HTTPS 或博客已有的 `/images/…`。外部图片预览会请求图片主机。
-4. 稍停后显示“已自动保存 · 私有”。返回列表，再次打开草稿核对内容。手机可点“编辑 / 预览”；宽屏可同时查看两栏。预览使用原生 MathML 显示公式，发布页面沿用现有的 KaTeX 和双色代码高亮。
+4. 稍停后显示“草稿已保存 · 私有”。返回列表，再次打开草稿核对内容。手机可点“编辑 / 预览”；宽屏可同时查看两栏。预览使用原生 MathML 显示公式，发布页面沿用现有的 KaTeX 和双色代码高亮。
 5. 用准备公开的文章测试发布。先取消确认，核对仓库没有新提交；再次点击并确认发布。到 [Actions](https://github.com/Liu-LuJia/Liu-LuJia.github.io/actions) 查看此次提交的部署结果。成功后从博客打开文章，检查正文、归档和标签。删除已发布文章也会创建 main 提交并触发部署。丢弃私有草稿只会删除 D1 中对应版本。
 6. 两个窗口打开同一份草稿。先在一个窗口保存，再在另一个窗口修改，应提示版本冲突。若直接在 GitHub 更新了文件，旧草稿发布也会提示冲突。保留当前文本，复制需要的修改，再从最新版本重做合并。退出后编辑 API 应返回 401。
 
 ## 权限边界与恢复
 
 - 发布服务每次核验 V2.1 的作者会话。写请求另外要求 Worker 精确 Origin、JSON 和会话绑定的 CSRF 请求头。安装令牌在服务端按需要签发，仅申请该仓库的 Contents 权限。
-- 所有文章写入都限定在 `main:src/content/blog/<slug>.md`。本版管理这个目录顶层的标准路径文章，单篇限 180 KB。发布保留已有文章的扩展 frontmatter 字段。未发布内容留在 D1，自动保存不触发 GitHub 提交。
+- 所有文章写入都限定在 `main:src/content/blog/<slug>.md`。本版管理这个目录顶层的标准路径文章，草稿属性及正文序列化后、最终 Markdown 文件分别限 1.9 MB（UTF-8 字节）。发布保留已有文章的扩展 frontmatter 字段。未发布内容留在 D1，自动保存不触发 GitHub 提交。
 - 草稿按版本条件写入，发布期间有短时写锁，GitHub 更新和删除携带原始 blob SHA。GitHub 写入失败保留草稿。Actions 在提交后异步运行，若构建失败，到 Actions 查看失败步骤，修订后重新提交。
 - 若需回滚，进入 Cloudflare Deployments 并选择先前 V2.1 版本。保留 D1 表可在重新启用 V2.2 后继续读取草稿。需要停用仓库写权限时，可在 GitHub 暂停 App 安装。
 - 本地执行 `npm run verify`。桌面和触控视口回归执行 `npm run test:editor-browser`，可用 `CHROME_PATH` 指向 Chromium 或 Edge。GitHub Actions 还会在 Linux workerd 上测试 D1、OAuth、编辑页和并发草稿保存。

@@ -35,11 +35,21 @@ export function fixture(){
     const u=new URL(url);
     const prefix='/repos/Liu-LuJia/Liu-LuJia.github.io/contents/src/content/blog';
     assert.equal(u.origin,'https://api.github.com');
+    if(u.pathname.startsWith('/repos/Liu-LuJia/Liu-LuJia.github.io/git/blobs/')){
+      const sha=u.pathname.split('/').pop();
+      const blob=[...files.values()].find(f=>f.sha===sha);
+      assert.ok(blob);
+      return Response.json(blob);
+    }
     if(u.pathname===prefix)return Response.json([...files.values()]);
     const match=/^\/([a-z0-9-]+)\.md$/.exec(u.pathname.slice(prefix.length));
     assert.ok(u.pathname.startsWith(prefix)&&match);
     const id=match[1],file=files.get(id);
-    if(init.method==='GET')return file?Response.json(file):new Response(null,{status:404});
+    if(init.method==='GET'){
+      if(!file)return new Response(null,{status:404});
+      if(file.size>1048576)return Response.json({...file,encoding:'none',content:''});
+      return Response.json(file);
+    }
     const change=JSON.parse(init.body);
     assert.equal(change.branch,'main');
     if(file?.sha!==change.sha)return new Response(null,{status:409});

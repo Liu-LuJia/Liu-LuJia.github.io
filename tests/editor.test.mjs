@@ -61,3 +61,24 @@ test('validation failure and occupied draft lease preserve private content',asyn
   }
   assert.equal(f.writes.length,0);
 });
+test('long UTF-8 articles survive autosave, GitHub blob reads, updates and oversized retries',async t=>{
+  const f=await editor(t), id='long-note';
+  const fields={...article,body:'一段用于回归测试的中文。\n'.repeat(39000)};
+  assert.ok(Buffer.byteLength(fields.body)>1048576);
+  let data={fields,baseSha:null,revision:0};
+  for(let i=0;i<2;i++){
+    const saved=await f.write('save/'+id,data);
+    assert.equal(saved.status,200);
+    const {revision}=await saved.json();
+    const tooBig=await f.write('save/'+id,{...data,fields:{...fields,body:'文'.repeat(640000)},revision});
+    assert.equal(tooBig.status,413);
+    assert.equal((await(await f.send('document/'+id)).json()).fields.body,data.fields.body);
+    const published=await f.write('publish/'+id,{revision,confirm:id});
+    assert.equal(published.status,200);
+    const doc=await(await f.send('document/'+id)).json();
+    assert.equal(doc.baseSha,(await published.json()).baseSha);
+    assert.equal(doc.fields.body,data.fields.body);
+    data={...doc,fields:{...doc.fields,body:doc.fields.body+'尾注'}};
+  }
+  assert.deepEqual(f.writes.map(w=>w.method),['PUT','PUT']);
+});

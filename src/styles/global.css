@@ -63,7 +63,9 @@ img { max-width: 100%; height: auto; }
 .sort-button { width: 28px; height: 28px; align-self: center; }
 .sort-button.ascending .sort-arrow { transform: rotate(180deg); transform-box: fill-box; transform-origin: center; }
 .bordered-list { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.post-card { min-width: 0; padding: 15px 20px; border-bottom: 1px solid var(--line); }
+.post-card { position: relative; min-width: 0; padding: 15px 20px; border-bottom: 1px solid var(--line); }
+.post-card h2 a::after { content: ""; position: absolute; inset: 0; }
+.post-card .post-meta a, .post-card .tags a { position: relative; z-index: 1; }
 .post-card:last-child { border-bottom: 0; }
 .post-card:hover { background: var(--soft); }
 .post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }

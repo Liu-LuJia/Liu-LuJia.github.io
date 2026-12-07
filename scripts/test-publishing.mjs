@@ -28,7 +28,8 @@ try {
     const marker = `${token}-${state}`;
     const file = `src/content/blog/${marker}.md`;
     const content = `---\ntitle: '${marker}'\ndescription: '${marker}'\ndate: ${state === 'future' ? '2999-01-01' : '2020-01-01'}\ncategory: '${marker}'\ntags: ['${marker}']\ndraft: ${state === 'draft'}\n---\n\n## Formula\n\n$E=mc^2$\n\n\`\`\`python\nprint("${marker}")\n\`\`\`\n`;
-    await writeFile(file, content, { flag: 'wx' }); created.push(file);
+    const longBody=state==='public' ? ('这是一段用于验证长文静态发布的中文正文。'.repeat(50)+'\n\n').repeat(80)+'长文末段校验' : '';
+    await writeFile(file, content+longBody, { flag: 'wx' }); created.push(file);
   }
   build();
   const output = await outputText('dist');
@@ -37,6 +38,7 @@ try {
   assert.ok(!output.includes(`${token}-future`), 'Future post leaked into static output');
   const html = await readFile(`dist/posts/${token}-public/index.html`, 'utf8');
   assert.match(html, /class="katex/);
+  assert.match(html, /长文末段校验/);
   assert.match(html, /class="astro-code/);
   assert.match(html, /--shiki-dark/);
   console.log('PASS: drafts and future posts excluded from all public output; math and dual-theme code rendered.');

@@ -50,10 +50,10 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   const manager=await send('/v2/author',{headers:session});
   assert.match(await manager.text(),/Markdown 正文/);
   const {csrf}=await (await send('/v2/editor/capabilities',{headers:session})).json();
-  const draft={revision:0,baseSha:null,fields:{title:'D1 草稿',description:'',date:'',category:'',tags:[],body:'private'}};
+  const draft={revision:0,baseSha:null,fields:{title:'D1 草稿',description:'',date:'',category:'',tags:[],body:'中文长文'.repeat(110000)}};
   const write=()=>send('/v2/editor/save/workerd',{method:'POST',headers:{...session,Origin:origin,'Content-Type':'application/json','X-Blog-CSRF':csrf},body:JSON.stringify(draft)});
   assert.deepEqual((await Promise.all([write(),write()])).map(r=>r.status).sort(),[200,409]);
-  assert.equal((await (await send('/v2/editor/document/workerd',{headers:session})).json()).fields.body,'private');
+  assert.equal((await (await send('/v2/editor/document/workerd',{headers:session})).json()).fields.body,draft.fields.body);
   assert.equal((await send('/v2/logout',{method:'POST',headers:{...session,Origin:origin}})).status,303);
   assert.equal((await send('/v2/session',{headers:session})).status,401);
 });

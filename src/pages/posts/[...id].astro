@@ -3,7 +3,7 @@ import { render } from 'astro:content';
 import 'katex/dist/katex.min.css';
 import ArticleToc from '../../components/ArticleToc.astro';
 import Base from '../../layouts/Base.astro';
-import { getPosts, postUrl, formatDate, readingTime, taxonomyUrl } from '../../lib/content';
+import { getPosts, postUrl, formatDate, taxonomyUrl } from '../../lib/content';
 export async function getStaticPaths() {
   const posts = await getPosts();
   return posts.map((post, index) => ({ params: { id: post.id }, props: { post, newer: posts[index - 1], older: posts[index + 1] } }));
@@ -22,7 +22,6 @@ const toc = headings.filter((heading) => heading.depth === 2 || heading.depth ==
         <div class="post-meta">
           <a href={taxonomyUrl('categories', post.data.category)}>{post.data.category}</a>
           <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
-          <span>{readingTime(post.body)} 分钟阅读</span>
           {post.data.sample && <span class="sample-label">示例文章</span>}
           {post.data.updated && <span>更新于 {formatDate(post.data.updated)}</span>}
         </div>
@@ -47,8 +46,8 @@ const toc = headings.filter((heading) => heading.depth === 2 || heading.depth ==
       {toc.length > 0 && <details class="mobile-toc"><summary>本文目录</summary><ArticleToc headings={toc} /></details>}
       <div class="prose" id="article-body"><Content /></div>
       {(newer || older) && <nav class="post-navigation" aria-label="相邻文章">
-        <div>{newer && <><span>较新的记录</span><a href={postUrl(newer)}>{newer.data.title}</a></>}</div>
-        <div>{older && <><span>较早的记录</span><a href={postUrl(older)}>{older.data.title}</a></>}</div>
+        <div>{newer && <><span>更新</span><a href={postUrl(newer)}>{newer.data.title}</a></>}</div>
+        <div>{older && <><span>更早</span><a href={postUrl(older)}>{older.data.title}</a></>}</div>
       </nav>}
     </article>
     {toc.length > 0 && <aside class="desktop-toc"><div class="toc-inner"><h2>本文目录</h2><ArticleToc headings={toc} /></div></aside>}
