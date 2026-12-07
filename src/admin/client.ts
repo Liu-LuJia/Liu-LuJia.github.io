@@ -17,8 +17,9 @@ function render(active: boolean, message: string) {
   menu.replaceChildren();
   if (active) {
     const link = document.createElement('a');
-    link.href = '/admin/';
-    link.textContent = '作者管理';
+    const post = menu.dataset.post;
+    link.href = api+'/v2/author'+(post ? '?post='+encodeURIComponent(post) : '');
+    link.textContent = post ? '编辑文章' : '文章管理';
     menu.append(link);
   }
   menu.hidden = !active;

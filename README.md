@@ -1,4 +1,4 @@
-# Lujia 的个人博客 · V2.1
+# Lujia 的个人博客 · V2.2
 
 Astro 静态博客，部署到 <https://liu-lujia.github.io>。
 
@@ -40,7 +40,7 @@ npm run preview
 
 ## 作者登录
 
-`/admin/` 是隐藏的作者登录页。GitHub OAuth、第一方会话、仅作者可访问的管理页和退出功能由 Cloudflare Worker 提供。启用步骤、完整 Worker 和 D1 初始化 SQL 见 [作者服务部署说明](docs/admin-architecture.md)。文章编辑暂未开放。
+`/admin/` 是隐藏的作者登录页。已登录作者可在线管理文章，在 D1 保存私有草稿，再通过 GitHub App 确认发布。配置、部署、验收及回滚步骤见 [V2.2 作者编辑器部署说明](docs/editor-v22.md)。
 
 ## 官方参考
 

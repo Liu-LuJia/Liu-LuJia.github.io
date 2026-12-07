@@ -11,7 +11,7 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   let exchanges=0, identities=0;
   const mf=new Miniflare({
     modules:true, compatibilityDate:'2025-06-01',
-    script:await readFile(new URL('../index.mjs',import.meta.url),'utf8'),
+    script:await readFile(new URL('../../public/downloads/blog-worker.mjs',import.meta.url),'utf8'),
     d1Databases:['AUTH_DB'],log:new Log(LogLevel.NONE),
     bindings:{BLOG_URL:blog,GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'test-app',GITHUB_CLIENT_SECRET:'test-only'},
     outboundService:async request => {
@@ -47,6 +47,13 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   assert.equal(success.headers.get('Location'),blog+'/admin/');
   const session={Cookie:success.headers.getSetCookie().find(c=>c.startsWith('__Host-blog-session=')).split(';')[0]};
   assert.equal((await send('/v2/session',{headers:session})).status,200);
+  const manager=await send('/v2/author',{headers:session});
+  assert.match(await manager.text(),/Markdown 正文/);
+  const {csrf}=await (await send('/v2/editor/capabilities',{headers:session})).json();
+  const draft={revision:0,baseSha:null,fields:{title:'D1 草稿',description:'',date:'',category:'',tags:[],body:'private'}};
+  const write=()=>send('/v2/editor/save/workerd',{method:'POST',headers:{...session,Origin:origin,'Content-Type':'application/json','X-Blog-CSRF':csrf},body:JSON.stringify(draft)});
+  assert.deepEqual((await Promise.all([write(),write()])).map(r=>r.status).sort(),[200,409]);
+  assert.equal((await (await send('/v2/editor/document/workerd',{headers:session})).json()).fields.body,'private');
   assert.equal((await send('/v2/logout',{method:'POST',headers:{...session,Origin:origin}})).status,303);
   assert.equal((await send('/v2/session',{headers:session})).status,401);
 });

@@ -1,3 +1,5 @@
+import { editorAPI, EditorError } from './editor.mjs';
+
 const BLOG = 'https://liu-lujia.github.io';
 const API = 'https://blog-api.liulujia.workers.dev';
 const CALLBACK = API + '/auth/callback';
@@ -39,7 +41,7 @@ async function ownerSession(request,db,now) {
     .bind(await digest(sid),OWNER_ID,now).first();
 }
 
-export async function route(request,env,upstream=(url, init) => globalThis.fetch(url, init)) {
+export async function route(request,env,upstream=(url, init) => globalThis.fetch(url, init),assets={}) {
   const url = new URL(request.url);
   const path = url.pathname;
   const origin = request.headers.get('Origin');
@@ -76,20 +78,35 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (path === '/auth/callback' && request.method === 'GET') {
     return callback(request, env, upstream, now);
   }
-  if (!['/v2/author','/v2/session','/v2/editor/capabilities','/v2/logout'].includes(path)) return json({error:'not_found'},404);
-  if (request.method !== (path === '/v2/logout' ? 'POST' : 'GET')) return json({error:'method'},405);
-  if ((origin && origin !== API) || (path === '/v2/logout' && origin !== API)) return json({error:'origin'},403);
+  const editor = path.startsWith('/v2/editor/');
+  if (!editor && !['/v2/author','/v2/session','/v2/logout','/v2/author.js','/v2/author.css'].includes(path)) return json({error:'not_found'},404);
+  if (!editor && request.method !== (path === '/v2/logout' ? 'POST' : 'GET')) return json({error:'method'},405);
+  if ((origin && origin !== API) || (request.method !== 'GET' && origin !== API)) return json({error:'origin'},403);
   const session = await ownerSession(request,db,now);
   if (!session) return path === '/v2/author' ? page('作者会话已结束','<p>请从博客作者页重新登录。</p>',401) : json({error:'unauthorized'},401);
   if (path === '/v2/session') return json({githubUserId:OWNER_ID,login:OWNER,expiresAt:new Date(session.expires*1000).toISOString()});
-  if (path === '/v2/editor/capabilities') return json({canEdit:false,canPublish:false});
+  if (editor) {
+    try {
+      const csrf = await digest('author-editor-v2.2:' + readCookie(request,SESSION));
+      const result = await editorAPI({path:path.slice('/v2/editor/'.length),request,env,upstream,csrf,owner:OWNER_ID});
+      return json(result);
+    } catch (err) {
+      const id=crypto.randomUUID(), known=err instanceof EditorError;
+      const reason=known ? err.message : 'editor_unavailable', status=known ? err.status : 503;
+      console.warn({event:'author_editor',id,reason,status});
+      return json({error:reason,id},status);
+    }
+  }
   if (path === '/v2/logout') {
     await db.prepare('DELETE FROM author_session WHERE cookie_hash=?').bind(session.cookie_hash).run();
     const response = redirect(BLOG+'/admin/');
     response.headers.append('Set-Cookie',cookie(SESSION,'',0));
     return response;
   }
-  return page('作者管理','<p>已登录 · Liu-LuJia</p><p>Markdown 编辑器尚未开放。</p><form method="post" action="/v2/logout"><button>退出登录</button></form>');
+  if (path==='/v2/author.js') return reply(assets.js,200,{'Content-Type':'text/javascript;charset=utf-8'});
+  if (path==='/v2/author.css') return reply(assets.css,200,{'Content-Type':'text/css;charset=utf-8'});
+  return reply(assets.html,200,{'Content-Type':'text/html;charset=utf-8',
+    'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
 }
 // Log only labels chosen by this module, a fresh diagnostic ID and numeric HTTP status.
 // Never pass an exception, URL, request/response, DB row or OAuth value to the logger.
@@ -201,7 +218,7 @@ async function shortBody(request) {
     text+=decoder.decode(value,{stream:true});
   }
 }
-export default {async fetch(request,env) {
-  try {return await route(request,env);}
+export function createWorker(assets) {return {async fetch(request,env) {
+  try {return await route(request,env,undefined,assets);}
   catch {return page('认证服务暂时不可用','<p>请稍后从博客作者页重试。</p>',503);}
-}};
+}};}

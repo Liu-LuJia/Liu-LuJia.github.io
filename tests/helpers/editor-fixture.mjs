@@ -1,0 +1,56 @@
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { createHash,generateKeyPairSync,verify,randomBytes } from 'node:crypto';
+import assert from 'node:assert/strict';
+import {route} from '../../worker/index.mjs';
+
+export const origin='https://blog-api.liulujia.workers.dev';
+export const article={title:'测试文章',description:'摘要',category:'随笔',tags:['数学'],body:'## 公式\n\n$x^2$\n',date:'2020-01-01'};
+export function fixture(){
+  const sql=new DatabaseSync(':memory:');
+  sql.exec(readFileSync(new URL('../../worker/schema.sql',import.meta.url),'utf8'));
+  const AUTH_DB={prepare(query){return {bind(...args){
+    const statement=sql.prepare(query);
+    return {first:()=>statement.get(...args),run:()=>statement.run(...args),all:()=>({results:statement.all(...args)})};
+  }};}};
+  const sid=randomBytes(32).toString('base64url');
+  const session='__Host-blog-session='+sid;
+  sql.prepare('INSERT INTO author_session VALUES(?,?,?,?)').run(createHash('sha256').update(sid).digest('base64url'),191879330,crypto.randomUUID(),Math.ceil(Date.now()/1000)+3600);
+  const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+  const env={AUTH_DB,BLOG_URL:'https://liu-lujia.github.io',GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'fixture',GITHUB_CLIENT_SECRET:'fixture',
+    GH_APP_ID:'123',GH_INSTALLATION_ID:'456',GH_PRIVATE_KEY:privateKey.export({type:'pkcs1',format:'pem'})};
+  const files=new Map(),writes=[];
+  const put=(id,text)=>files.set(id,{type:'file',name:id+'.md',encoding:'base64',size:Buffer.byteLength(text),
+    sha:createHash('sha1').update(text).digest('hex'),content:Buffer.from(text).toString('base64')});
+  async function upstream(url,init){
+    assert.equal(init.redirect,'manual');
+    if(url==='https://api.github.com/app/installations/456/access_tokens'){
+      assert.deepEqual(JSON.parse(init.body),{repositories:['Liu-LuJia.github.io'],permissions:{contents:'write'}});
+      const [h,p,s]=init.headers.Authorization.slice(7).split('.');
+      assert.ok(verify('RSA-SHA256',Buffer.from(h+'.'+p),publicKey,Buffer.from(s,'base64url')));
+      assert.equal(JSON.parse(Buffer.from(p,'base64url')).iss,'123');
+      return Response.json({token:'test-installation-access'});
+    }
+    assert.equal(init.headers.Authorization,'Bearer test-installation-access');
+    const u=new URL(url);
+    const prefix='/repos/Liu-LuJia/Liu-LuJia.github.io/contents/src/content/blog';
+    assert.equal(u.origin,'https://api.github.com');
+    if(u.pathname===prefix)return Response.json([...files.values()]);
+    const match=/^\/([a-z0-9-]+)\.md$/.exec(u.pathname.slice(prefix.length));
+    assert.ok(u.pathname.startsWith(prefix)&&match);
+    const id=match[1],file=files.get(id);
+    if(init.method==='GET')return file?Response.json(file):new Response(null,{status:404});
+    const change=JSON.parse(init.body);
+    assert.equal(change.branch,'main');
+    if(file?.sha!==change.sha)return new Response(null,{status:409});
+    writes.push({method:init.method,id});
+    if(init.method==='PUT')put(id,Buffer.from(change.content,'base64').toString());
+    else if(init.method==='DELETE')files.delete(id);
+    else throw Error('unexpected method');
+    return Response.json({content:files.get(id)??null,commit:{sha:'a'.repeat(40)}});
+  }
+  const send=(path,body,extra={})=>route(new Request(origin+'/v2/editor/'+path,{
+    method:body===undefined?'GET':'POST',headers:{Cookie:session,Origin:origin,'Content-Type':'application/json',...extra},
+    body:body===undefined?undefined:JSON.stringify(body)}),env,upstream);
+  return {sql,env,session,files,writes,put,upstream,send};
+}

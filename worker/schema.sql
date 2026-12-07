@@ -8,3 +8,9 @@ CREATE TABLE IF NOT EXISTS author_session (
   expires INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS session_expiry ON author_session(expires);
+
+CREATE TABLE IF NOT EXISTS article_draft (
+  owner INTEGER NOT NULL, slug TEXT NOT NULL, data TEXT NOT NULL,
+  revision INTEGER NOT NULL, modified INTEGER NOT NULL, base_sha TEXT,
+  busy_until INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner,slug)
+);

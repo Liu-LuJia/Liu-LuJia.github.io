@@ -1,0 +1,216 @@
+import { parseDocument, stringify } from 'yaml';
+
+const REPO = 'Liu-LuJia.github.io';
+const ROOT = 'https://api.github.com/repos/Liu-LuJia/' + REPO + '/contents/src/content/blog';
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SHA = /^[0-9a-f]{40}$/;
+const LIMIT = 180000;
+const utf8 = new TextEncoder();
+export class EditorError extends Error {
+  constructor(status, reason) { super(reason); this.status = status; }
+}
+function fail(status, reason) { throw new EditorError(status, reason); }
+function checkSlug(id) {
+  if (typeof id !== 'string' || id.length > 90 || !SLUG.test(id)) fail(400, 'invalid_slug');
+}
+function bytes64(bytes) {
+  let str = '';
+  for (let i=0; i<bytes.length; i+=8192) str += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(str);
+}
+const web64 = bytes => bytes64(bytes).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+// GitHub downloads PKCS#1 PEM. WebCrypto imports the same DER key inside PKCS#8.
+function der(tag,bytes) {
+  const length=[];
+  for(let n=bytes.length;n>0;n=Math.floor(n/256)) length.unshift(n%256);
+  const header=bytes.length<128?[tag,bytes.length]:[tag,128+length.length,...length];
+  return Uint8Array.from([...header,...bytes]);
+}
+function signingKey(pem) {
+  const match=/^-----BEGIN (RSA PRIVATE KEY|PRIVATE KEY)-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END \1-----$/.exec(pem.trim());
+  if(!match) throw new Error('key format');
+  const bytes=Uint8Array.from(atob(match[2].replace(/\s/g,'')),c=>c.charCodeAt(0));
+  if(match[1]==='PRIVATE KEY') return bytes;
+  const versionAndRsaAlgorithm=[2,1,0,48,13,6,9,42,134,72,134,247,13,1,1,1,5,0];
+  return der(48,[...versionAndRsaAlgorithm,...der(4,bytes)]);
+}
+export const appReady = env => !!(env.GH_APP_ID && env.GH_INSTALLATION_ID && env.GH_PRIVATE_KEY);
+async function github(env, fetcher) {
+  if (!appReady(env)) fail(503,'app_not_configured');
+  if (!/^\d+$/.test(env.GH_APP_ID) || !/^\d+$/.test(env.GH_INSTALLATION_ID)) fail(503,'app_configuration');
+  const now = Math.floor(Date.now()/1000);
+  const claims = [ {alg:'RS256',typ:'JWT'}, {iat:now-60,exp:now+480,iss:String(env.GH_APP_ID)} ];
+  const input = claims.map(c=>web64(utf8.encode(JSON.stringify(c)))).join('.');
+  let signature;
+  try {
+    const key = signingKey(env.GH_PRIVATE_KEY);
+    const signer = await crypto.subtle.importKey('pkcs8',key,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+    signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',signer,utf8.encode(input));
+  } catch { fail(503,'app_key'); }
+  async function send(url,token,method,body) {
+    try {
+      return await fetcher(url,{method,redirect:'manual',signal:AbortSignal.timeout(12000),
+        headers:{'User-Agent':'Lujia-author','X-GitHub-Api-Version':'2022-11-28',Accept:'application/vnd.github+json',
+          Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body && JSON.stringify(body)});
+    } catch { fail(503,'github_unavailable'); }
+  }
+  const res = await send('https://api.github.com/app/installations/'+env.GH_INSTALLATION_ID+'/access_tokens',
+    input+'.'+web64(new Uint8Array(signature)),'POST',{repositories:[REPO],permissions:{contents:'write'}});
+  if (!res.ok) fail(503,'app_installation');
+  const {token} = await res.json();
+  if (typeof token !== 'string' || !token) fail(503,'app_installation');
+  return async (id,method='GET',body) => {
+    if (id !== null) checkSlug(id);
+    const path = ROOT + (id === null ? '' : '/'+id+'.md') + (method === 'GET' ? '?ref=main' : '');
+    const result = await send(path,token,method,body);
+    if (result.status === 404 && id !== null && method === 'GET') return null;
+    if ([409,422].includes(result.status) || (method === 'DELETE' && result.status === 404)) fail(409,'repository_conflict');
+    if (!result.ok) fail(503,'repository_unavailable');
+    return result.json();
+  };
+}
+function fromFile(file) {
+  if (file?.type !== 'file' || file.encoding !== 'base64' || file.size > LIMIT || !SHA.test(file.sha)) fail(422,'unsupported_file');
+  const source = new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(file.content), c=>c.charCodeAt(0)));
+  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n([\s\S]*)$/.exec(source);
+  if (!match) fail(422,'invalid_frontmatter');
+  const doc = parseDocument(match[1]);
+  if (doc.errors.length) fail(422,'invalid_frontmatter');
+  const meta = doc.toJS({maxAliasCount:20});
+  if (!meta || typeof meta.title !== 'string' || !Array.isArray(meta.tags ?? [])) fail(422,'invalid_frontmatter');
+  return {title:meta.title,description:meta.description ?? '',date:String(meta.date),category:meta.category ?? '随笔',tags:meta.tags ?? [],body:match[2]};
+}
+function toSource(fields,previous) {
+  let head;
+  if (previous) {
+    fromFile(previous);
+    const raw = new TextDecoder().decode(Uint8Array.from(atob(previous.content),c=>c.charCodeAt(0)));
+    head = parseDocument(/^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)[1]);
+  }
+  const {body,...meta} = fields;
+  let yaml;
+  if (head) {
+    for (const [k,v] of Object.entries(meta)) head.set(k,v);
+    if (head.has('draft')) head.set('draft',false);
+    yaml = head.toString();
+  } else yaml = stringify(meta);
+  return '---\n'+yaml+'---\n'+body;
+}
+function fields(input,publish=false) {
+  if (!input || typeof input !== 'object') fail(400,'invalid_fields');
+  const data = {};
+  for (const [name,max] of Object.entries({title:240,description:2000,date:40,category:40,body:LIMIT})) {
+    if (typeof input[name] !== 'string' || input[name].length > max) fail(400,'invalid_fields');
+    data[name] = name === 'body' ? input[name] : input[name].trim();
+  }
+  if (!Array.isArray(input.tags) || input.tags.length>40 || input.tags.some(t=>typeof t!=='string' || !t.trim() || t.trim().length>40)) fail(400,'invalid_tags');
+  data.tags = [...new Set(input.tags.map(t=>t.trim()))];
+  if (utf8.encode(JSON.stringify(data)).length>LIMIT) fail(413,'too_large');
+  if (publish) {
+    if (!data.title || !data.description || !data.category || !data.body.trim()) fail(400,'required_fields');
+    // Taxonomy labels become Astro route segments on the public site.
+    if ([data.category,...data.tags].some(t=>/[/\\%?#<>:"|*\x00-\x1f]/.test(t) || /^\.{1,2}$/.test(t))) fail(400,'invalid_taxonomy');
+    const time = Date.parse(data.date);
+    if (!/^\d{4}-\d\d-\d\d(?:T[\d:.+-]+Z?)?$/.test(data.date) || !Number.isFinite(time) ||
+        (data.date.length===10 && new Date(time).toISOString().slice(0,10)!==data.date) || time>Date.now()) fail(400,'invalid_date');
+  }
+  return data;
+}
+async function payload(request) {
+  if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') fail(415,'json_required');
+  const reader=request.body?.getReader();
+  if (!reader) fail(400,'invalid_request');
+  const decoder=new TextDecoder();
+  let size=0, body='';
+  for (;;) {
+    const {done,value}=await reader.read();
+    if (done) break;
+    size+=value.length;
+    if(size>LIMIT+4096) {await reader.cancel(); fail(413,'too_large');}
+    body+=decoder.decode(value,{stream:true});
+  }
+  try {
+    const value=JSON.parse(body+decoder.decode());
+    if (!value || typeof value!=='object' || Array.isArray(value)) throw new Error();
+    return value;
+  } catch { fail(400,'invalid_request'); }
+}
+export async function editorAPI({path,request,env,upstream,csrf,owner}) {
+  const db=env.AUTH_DB;
+  const get=(sql,...params)=>db.prepare(sql).bind(...params).first();
+  const method=request.method;
+  if (method!=='GET' && request.headers.get('X-Blog-CSRF')!==csrf) fail(403,'csrf');
+  if (path==='capabilities' && method==='GET') return {canEdit:true,canPublish:appReady(env),csrf};
+  if (path==='drafts' && method==='GET') {
+    const {results}=await db.prepare('SELECT slug, json_extract(data,\'$.title\') AS title, modified, revision FROM article_draft WHERE owner=? ORDER BY modified DESC, slug').bind(owner).all();
+    return {items:results};
+  }
+  if (path==='posts' && method==='GET') {
+    const gh=await github(env,upstream);
+    const files=await gh(null);
+    if (!Array.isArray(files) || files.length>=1000) fail(503,'directory_limit');
+    return {items:files.filter(f=>f.type==='file' && f.name.endsWith('.md')).map(f=>f.name.slice(0,-3)).filter(id=>id.length<=90 && SLUG.test(id))};
+  }
+  const parts=path.split('/');
+  if (parts.length!==2) fail(404,'not_found');
+  const [action,id]=parts;
+  checkSlug(id);
+  const row=await get('SELECT data, revision, base_sha FROM article_draft WHERE owner=? AND slug=?',owner,id);
+  if (action==='document' && method==='GET') {
+    if (row) return {draft:true,fields:JSON.parse(row.data),revision:row.revision,baseSha:row.base_sha};
+    const gh=await github(env,upstream), file=await gh(id);
+    if (!file) fail(404,'not_found');
+    return {draft:false,fields:fromFile(file),revision:0,baseSha:file.sha};
+  }
+  if (method!=='POST') fail(405,'method');
+  const input=await payload(request);
+  const rev=input.revision;
+  if (!Number.isSafeInteger(rev) || rev<0 || rev!== (row?.revision ?? 0)) fail(409,'draft_conflict');
+  if (action==='save') {
+    const data=JSON.stringify(fields(input.fields));
+    const base=input.baseSha;
+    if (base!==null && (typeof base!=='string' || !SHA.test(base))) fail(400,'invalid_base');
+    if (row && base!==row.base_sha) fail(409,'draft_conflict');
+    // Random revisions avoid ABA when a deleted draft is recreated in another tab.
+    const version=crypto.getRandomValues(new Uint32Array(1))[0]+1;
+    const stamp=Date.now();
+    const saved=row ? await get('UPDATE article_draft SET data=?,revision=?,modified=? WHERE owner=? AND slug=? AND revision=? AND busy_until<=? RETURNING revision',data,version,stamp,owner,id,rev,stamp)
+      : await get('INSERT INTO article_draft(owner,slug,data,revision,modified,base_sha) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING revision',owner,id,data,version,stamp,base);
+    if (!saved) fail(409,'draft_conflict');
+    return {revision:saved.revision};
+  }
+  if (action==='discard') {
+    if (input.confirm!==id || !row) fail(400,'confirmation_required');
+    if (!await get('DELETE FROM article_draft WHERE owner=? AND slug=? AND revision=? AND busy_until<=? RETURNING revision',owner,id,rev,Date.now())) fail(409,'draft_conflict');
+    return {discarded:true};
+  }
+  if (!['publish','delete'].includes(action)) fail(404,'not_found');
+  if (input.confirm!==id) fail(400,'confirmation_required');
+  const base=row ? row.base_sha : input.baseSha;
+  if (action==='publish' && !row) fail(409,'draft_conflict');
+  if (action==='delete' && (!SHA.test(base ?? '') || base!==input.baseSha)) fail(409,'repository_conflict');
+  const until=Date.now()+120000;
+  if (row && !await get('UPDATE article_draft SET busy_until=? WHERE owner=? AND slug=? AND revision=? AND busy_until<=? RETURNING revision',until,owner,id,rev,Date.now())) fail(409,'draft_conflict');
+  try {
+    const draft=action==='publish' ? fields(JSON.parse(row.data),true) : null;
+    const gh=await github(env,upstream), file=await gh(id);
+    const source=draft ? toSource(draft,file) : null;
+    if (source!==null && utf8.encode(source).length>LIMIT) fail(413,'too_large');
+    const encoded=source===null ? null : bytes64(utf8.encode(source));
+    // A retry may find the intended state already committed before D1 cleanup finished.
+    const alreadyApplied=action==='publish' && file && file.content?.replace(/\s/g,'')===encoded;
+    if (!alreadyApplied && (file?.sha ?? null)!==base) fail(409,'repository_conflict');
+    if (!alreadyApplied) {
+      const change={message:(action==='delete'?'Delete ':'Publish ')+id,branch:'main'};
+      if (base) change.sha=base;
+      if (encoded!==null) change.content=encoded;
+      await gh(id,action==='publish'?'PUT':'DELETE',change);
+    }
+    if (row) {
+      await get('DELETE FROM article_draft WHERE owner=? AND slug=? AND revision=? AND busy_until=? RETURNING revision',owner,id,rev,until);
+    }
+    return {committed:true};
+  } finally {
+    if (row) await db.prepare('UPDATE article_draft SET busy_until=0 WHERE owner=? AND slug=? AND revision=? AND busy_until=?').bind(owner,id,rev,until).run();
+  }
+}

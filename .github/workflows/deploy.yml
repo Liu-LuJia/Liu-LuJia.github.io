@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - run: npm run test:editor-browser
       - name: Test Worker with workerd and local D1
         working-directory: worker/test
         run: |

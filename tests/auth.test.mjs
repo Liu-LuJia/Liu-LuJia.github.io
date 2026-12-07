@@ -62,8 +62,11 @@ test('OAuth, display-only CORS, owner session, read-only capabilities and revoca
   assert.equal((await f.call('/v2/session?display='+f.display)).status,401);
   assert.equal((await f.call('/v2/session',{headers:{...headers,Origin:blog}})).status,403);
   assert.equal((await (await f.call('/v2/session',{headers})).json()).githubUserId,191879330);
-  assert.deepEqual(await (await f.call('/v2/editor/capabilities',{headers})).json(),{canEdit:false,canPublish:false});
-  assert.equal((await f.call('/v2/editor/posts',{method:'POST',headers})).status,404);
+  const caps=await (await f.call('/v2/editor/capabilities',{headers})).json();
+  assert.equal(caps.canEdit,true);
+  assert.equal(caps.canPublish,false);
+  assert.match(caps.csrf,/^[\w-]{43}$/);
+  assert.equal((await f.call('/v2/editor/posts',{method:'POST',headers})).status,403);
   assert.equal((await f.call('/v2/logout',{method:'POST',headers})).status,403);
   assert.equal((await f.call('/v2/logout',{headers})).status,405);
   assert.equal((await f.call('/v2/logout',{method:'POST',headers:{Cookie,Origin:api}})).status,303);

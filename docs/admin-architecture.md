@@ -1,5 +1,7 @@
 # V2.1 作者登录与权限管理
 
+本页记录 V2.1 的认证协议与诊断信息。当前生产升级和完整 Worker 下载方式以 [V2.2 部署说明](editor-v22.md) 为准。
+
 博客入口为 https://liu-lujia.github.io/admin/ 。GitHub Pages 托管界面，blog-api Worker 负责 GitHub OAuth、身份验证和管理权限，D1 保存短期授权流程与会话。Worker 为独立服务，Pages 工作流仅发布博客。
 
 ## 在现有 Cloudflare Worker 上启用
@@ -9,7 +11,7 @@
 3. 回到 **Workers & Pages → blog-api → Bindings → Add binding → D1 database**。变量名填 **AUTH_DB**，选择上一步的数据库，保存。
 4. 在 **Settings → Variables and Secrets** 核对原有生产环境配置。保留已有值，`GITHUB_CLIENT_SECRET` 类型必须为 **Secret**，`GITHUB_CLIENT_ID` 使用该 OAuth App 的 ID，`GITHUB_OWNER` 为 `Liu-LuJia`，`BLOG_URL` 为 `https://liu-lujia.github.io`。四个变量加 D1 绑定即可，无需新增签名密钥或 GitHub 个人令牌。
 5. 在 GitHub 的 OAuth App 设置中确认回调地址完整匹配 `https://blog-api.liulujia.workers.dev/auth/callback`。若之前为同一应用授予过仓库权限，可先在 GitHub Settings → Applications → Authorized OAuth Apps 中撤销旧授权，再登录。新版只接受 `read:user`。
-6. Worker 的 **Edit code** 中，将入口模块整体替换为 [worker/index.mjs](../worker/index.mjs) 的完整内容，保留 ES module 的 `export default`，点击 **Deploy**。这会移除旧演示路由。保持 workers.dev 生产地址启用。避免配置记录 Cookie、Authorization、回调查询串或上游响应正文的自定义日志。
+6. 在现有 Worker 部署对应版本的完整 ES module。保持 workers.dev 生产地址启用。避免配置记录 Cookie、Authorization、回调查询串或上游响应正文的自定义日志。
 7. 用未登录窗口直接访问 Worker 的 `/v2/session`，预期为 HTTP 401 和 `unauthorized`。404 表示仍是旧路由，503 和 `configuration` 表示需要检查绑定及环境变量。若使用 Cloudflare Access 或重定向规则，确保它们允许博客访问 `/v2/display` 以及浏览器顶层访问登录、回调和管理路径。
 8. 在桌面和手机浏览器分别打开博客 `/admin/`，用作者账号登录。授权后应自动回到博客作者页，点击“进入作者管理”。返回公开列表应能看到作者管理入口。退出时在 Worker 管理页点“退出登录”，应回到博客，直接打开 Worker 管理页也应要求登录。用普通账号授权应得到 403；启用阻止第三方 Cookie 后重复作者流程。
 
@@ -39,7 +41,7 @@
 
 ## V2.1 回调故障诊断
 
-更新时只需在现有 Worker 的生产版本粘贴完整的 `worker/index.mjs` 并 Deploy，沿用已有 D1、表和 Secret。部署后从博客 /admin/ 发起一次新的登录，每次授权请求只能被消费一次。
+部署后从博客 /admin/ 发起一次新的登录，每次授权请求只能被消费一次。
 
 在 Cloudflare 的 Workers Logs 中启用应用日志。涉及 OAuth 的服务应关闭自动 invocation logs（Wrangler 配置项为 `observability.logs.invocation_logs = false`），并核对 traces、Logpush 和自定义日志管道是否会收集完整 URL 或请求头。应用日志的字段限制不控制平台自动采集的元数据。
 

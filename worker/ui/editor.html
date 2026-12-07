@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>文章管理 · Lujia</title><link rel="stylesheet" href="/v2/author.css"><script defer src="/v2/author.js"></script></head>
+<body><header><div><a class="brand" href="https://liu-lujia.github.io/">L.</a><strong>文章管理</strong></div><form method="post" action="/v2/logout"><a href="https://liu-lujia.github.io/">返回博客</a><button>退出登录</button></form></header>
+<main><div id="notice" role="status" aria-live="polite">正在读取文章…</div>
+<section id="library"><div class="bar"><h1>文章</h1><button id="new" disabled>＋ 新建文章</button></div>
+<section class="list"><h2>私有草稿</h2><ul id="drafts"></ul></section><section class="list"><h2>仓库文章</h2><ul id="posts"></ul></section></section>
+<section id="workspace" hidden><div class="bar"><button id="back">← 文章列表</button><strong id="doc-name"></strong><span id="save-state" role="status"></span></div>
+<fieldset id="fields"><legend>文章属性</legend><div class="meta">
+<label>标题<input id="title" maxlength="240"></label><label>文章路径<input id="slug" maxlength="90" placeholder="my-first-post" autocomplete="off" spellcheck="false"></label>
+<label>日期<input id="date" type="text" placeholder="YYYY-MM-DD"></label><label>分类<input id="category" maxlength="40"></label>
+<label class="wide">摘要<input id="description" maxlength="2000"></label><label class="wide">标签<input id="tags" placeholder="用逗号分隔"></label></div></fieldset>
+<div class="mobile-tabs" role="group" aria-label="编辑视图"><button id="edit-tab" aria-pressed="true">编辑</button><button id="preview-tab" aria-pressed="false">预览</button></div>
+<div class="panes" id="panes"><section class="pane input-pane"><div class="bar"><h2>Markdown</h2><div id="toolbar" role="group" aria-label="格式工具栏"></div></div><label class="sr" for="body">Markdown 正文</label><textarea id="body" spellcheck="false"></textarea></section>
+<section class="pane preview-pane"><div class="bar"><h2>预览</h2></div><article id="preview"></article></section></div>
+<footer><button id="save">保存草稿</button><button id="publish" class="primary">发布文章</button><button id="discard" hidden>丢弃草稿</button><button id="delete" hidden>删除已发布文章</button><a href="https://github.com/Liu-LuJia/Liu-LuJia.github.io/actions" target="_blank" rel="noreferrer">部署记录 ↗</a></footer>
+</section></main><noscript>请启用 JavaScript 编辑文章。</noscript></body></html>
