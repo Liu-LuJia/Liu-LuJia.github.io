@@ -1,6 +1,10 @@
 ---
 title: 欢迎来访
+description: ""
+eyebrow: ""
+note: ""
 ---
 这里记录学习笔记、技术尝试和生活随笔。
 
+---
 想按主题阅读，可以逛逛[归档](/archive/)和[标签](/tags/)。也可以用 [RSS](/rss.xml) 订阅新文章。
