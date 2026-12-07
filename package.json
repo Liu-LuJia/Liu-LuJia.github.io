@@ -16,6 +16,7 @@
     "verify": "npm run check && npm run build && npm test && npm run test:publishing",
     "build:worker": "node scripts/build-worker.mjs",
     "test:editor-browser": "node scripts/test-editor-browser.mjs",
+    "test:pwa-browser": "node scripts/test-pwa-browser.mjs",
     "prebuild": "npm run build:worker"
   },
   "dependencies": {

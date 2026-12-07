@@ -26,6 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run verify
       - run: npm run test:editor-browser
+      - run: npm run test:pwa-browser
       - name: Test Worker with workerd and local D1
         working-directory: worker/test
         run: |

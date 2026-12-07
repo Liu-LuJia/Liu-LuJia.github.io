@@ -63,7 +63,7 @@ img { max-width: 100%; height: auto; }
 .welcome-body pre { overflow: auto; }
 @media(max-width:760px) {
   .home-columns { grid-template-columns: minmax(0,1fr); }
-  .welcome-panel { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .welcome-panel { grid-row: 1; border-inline-start: 0; border-bottom: 1px solid var(--line); }
 }
 .header-actions { display: flex; min-width: 0; gap: 4px; margin-left: auto; }
 .icon-button { display: grid; place-items: center; flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
@@ -262,4 +262,10 @@ site-search label { display: block; font-size: 14px; margin-bottom: 6px; }
   .site-main { margin: 0; }
   .article-layout { display: block; }
   .prose pre { white-space: pre-wrap; }
+}
+@media screen {
+  body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .site-header { padding-top: env(safe-area-inset-top, 0px); }
+  .article-meta-row { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
+  html { scroll-padding-top: calc(84px + env(safe-area-inset-top, 0px)); }
 }

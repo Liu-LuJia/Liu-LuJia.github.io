@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Lujia",
+  "short_name": "Lujia",
+  "lang": "zh-CN",
+  "description": "Lujia 的个人博客",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#f6f6f6",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "/icons/lujia-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/lujia-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/lujia-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

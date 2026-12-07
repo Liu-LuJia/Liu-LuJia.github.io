@@ -8,6 +8,14 @@ Astro 静态博客，部署到 <https://liu-lujia.github.io>。
 
 ## 本地开发
 
+### 安装到桌面
+
+在手机或电脑上打开博客首页。iPhone 使用 Safari 分享菜单的「添加到主屏幕」，Android 和桌面 Chrome、Edge 使用浏览器菜单的安装选项。安装后的名称为 Lujia。手机首页先显示欢迎栏，再显示文章列表。
+
+博客和编辑器需要联网。Service Worker 只为博客同源导航和搜索索引请求最新内容，不写入 Cache Storage。GitHub 授权和 Cloudflare 作者管理沿用原有顶层跳转，浏览器可在这些外部域名上显示地址信息。
+
+### 运行项目
+
 需要 Node.js 24 和 npm。
 
 ```sh

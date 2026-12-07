@@ -9,7 +9,11 @@ export const article={title:'测试文章',description:'摘要',category:'随笔
 export function fixture(){
   const sql=new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../../worker/schema.sql',import.meta.url),'utf8'));
-  const AUTH_DB={prepare(query){return {bind(...args){
+  const AUTH_DB={batch(statements){
+    sql.exec('BEGIN');
+    try{const results=statements.map(s=>s.run());sql.exec('COMMIT');return results;}
+    catch(error){sql.exec('ROLLBACK');throw error;}
+  },prepare(query){return {bind(...args){
     const statement=sql.prepare(query);
     return {first:()=>statement.get(...args),run:()=>statement.run(...args),all:()=>({results:statement.all(...args)})};
   }};}};
