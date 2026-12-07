@@ -16,15 +16,11 @@ note: 博客刚刚开始。当前标记为「示例文章」的内容用于展�
 
 > 慢一点也没关系，重要的是持续记录。
 
-## Skills
-
-
-|||
-| --- | --- |
-|  Languages   |   `C` `python`   |
-| Backend    |     |
-|  Frontend   |     |
-|   Others  |     |
+## 技术栈
+- Languages `C` `python`
+- Backend
+- Frontend
+- Others 
 
 
 
