@@ -9,8 +9,7 @@ export async function getStaticPaths() {
   return posts.map((post, index) => ({ params: { id: post.id }, props: { post, newer: posts[index - 1], older: posts[index + 1] } }));
 }
 const { post, newer, older } = Astro.props;
-const { Content, headings, remarkPluginFrontmatter } = await render(post);
-const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+const { Content, headings: toc, remarkPluginFrontmatter } = await render(post);
 ---
 <Base title={post.data.title} description={post.data.description} article date={post.data.date}>
   {remarkPluginFrontmatter.hasMath && <link slot="head" rel="stylesheet" href={mathStyles} />}

@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>文章管理 · Lujia</title><link rel="stylesheet" href="/v2/author.css"><script defer src="/v2/author.js"></script></head>
 <body><header><div><a class="brand" href="https://liu-lujia.github.io/">L.</a><strong>文章管理</strong></div>
-<form method="post" action="/v2/logout"><a class="button-link" href="https://liu-lujia.github.io/">返回博客</a>
+<form method="post" action="/v2/logout"><a class="button-link" href="https://liu-lujia.github.io/" aria-label="返回博客" title="返回博客"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
 <button type="button" id="theme" aria-label="切换深色模式" title="切换深色模式"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path class="moon" d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></svg></button>
-<button>退出登录</button></form></header>
+<button aria-label="退出登录" title="退出登录"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v16h5m0-8h12m-5-5 5 5-5 5"/></svg></button></form></header>
 <main><div id="notice" role="status" aria-live="polite">正在读取文章…</div>
+<div id="reauth" hidden>正文保留在此页。<a href="https://liu-lujia.github.io/admin/" target="_blank" rel="noopener noreferrer">重新登录</a>后，回到此页继续保存。</div>
+<p id="deployment" role="status" hidden></p>
 <section id="library" aria-label="文章管理">
 <section class="list"><h2>私有草稿</h2><ul id="drafts"></ul><button class="more" id="more-drafts" hidden>显示更多草稿</button></section>
 <section class="list"><div class="list-heading"><h2>仓库文章</h2><button id="new" class="square" aria-label="新建文章" title="新建文章" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div><ul id="posts"></ul><button class="more" id="more-posts" hidden>显示更多文章</button></section>

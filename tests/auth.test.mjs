@@ -130,3 +130,28 @@ test('callback diagnostics identify the failing operation without disclosing req
     } finally { f.sql.close(); }
   }
 });
+
+test('author activity renews a live session up to the absolute deadline',async t=>{
+  const f=setup();t.after(()=>f.sql.close());
+  const realNow=Date.now;
+  let now=realNow();
+  t.mock.method(Date,'now',()=>now);
+  const res=await f.finish(await f.start());
+  const cookie=res.headers.getSetCookie().find(c=>c.startsWith('__Host-blog-session='));
+  assert.match(cookie,/Max-Age=2592000;/);
+  const headers={Cookie:cookie.split(';')[0]}, day=86400000;
+  const start=now;
+  for(const days of [6,12,18,24,29]){
+    now=start+days*day;
+    assert.equal((await f.call('/v2/author',{headers})).status,200);
+    assert.ok((await (await f.peek()).json()).expiresAt<=start+30*day);
+  }
+  now=start+30*day;
+  assert.equal((await f.call('/v2/author',{headers})).status,401);
+  const next=await f.finish(await f.start());
+  headers.Cookie=next.headers.getSetCookie().find(c=>c.startsWith('__Host-blog-session=')).split(';')[0];
+  now+=6*day;
+  assert.equal((await (await f.peek()).json()).active,true);
+  now+=day;
+  assert.equal((await f.call('/v2/author',{headers})).status,401);
+});

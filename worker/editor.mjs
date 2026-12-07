@@ -181,6 +181,16 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   const method=request.method;
   if (method!=='GET' && request.headers.get('X-Blog-CSRF')!==csrf) fail(403,'csrf');
   if (path==='capabilities' && method==='GET') return {canEdit:true,canPublish:appReady(env),csrf};
+  if(method==='GET' && /^deployment\/[a-f0-9]{40}$/.test(path)){
+    const sha=path.split('/')[1];
+    const runs=await upstream('https://api.github.com/repos/Liu-LuJia/'+REPO+'/actions/workflows/deploy.yml/runs?event=push&branch=main&head_sha='+sha+'&per_page=1',{
+      headers:{'User-Agent':'Lujia-deployment-status',Accept:'application/vnd.github+json'},redirect:'manual',signal:AbortSignal.timeout(8000)
+    });
+    if(!runs.ok)fail(503,'deployment_unavailable');
+    const run=(await runs.json()).workflow_runs?.[0];
+    if(!run || run.head_sha!==sha)return {state:'submitted'};
+    return {state:run.status!=='completed'?'deploying':run.conclusion==='success'?'live':'failed'};
+  }
   const offset=Number(new URL(request.url).searchParams.get('offset')??0);
   if(!Number.isSafeInteger(offset) || offset<0)fail(400,'invalid_request');
   if (path==='drafts' && method==='GET') {
@@ -294,13 +304,14 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
     // A retry may find the intended state already committed before D1 cleanup finished.
     const alreadyApplied=action==='publish' && file && file.content?.replace(/\s/g,'')===encoded;
     if (!alreadyApplied && (file?.sha ?? null)!==base) fail(409,'repository_conflict');
-    let publishedSha=file?.sha;
+    let publishedSha=file?.sha, commitSha;
     if (!alreadyApplied) {
       const change={message:(action==='delete'?'Delete ':'Publish ')+id,branch:'main'};
       if (base) change.sha=base;
       if (encoded!==null) change.content=encoded;
       const result=await gh(id,action==='publish'?'PUT':'DELETE',change);
       publishedSha=result.content?.sha;
+      commitSha=result.commit?.sha;
     }
     if (action==='publish' && !SHA.test(publishedSha ?? '')) fail(503,'repository_unavailable');
     if (row && action==='delete' && input.keepDraft===true) {
@@ -310,7 +321,7 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
     } else if (row) {
       await get('DELETE FROM article_draft WHERE owner=? AND slug=? AND revision=? AND busy_until=? RETURNING revision',owner,id,rev,until);
     }
-    return action==='publish' ? {committed:true,baseSha:publishedSha} : {committed:true};
+    return action==='publish' ? {committed:true,baseSha:publishedSha,commitSha} : {committed:true,commitSha};
   } finally {
     if (row) await db.prepare('UPDATE article_draft SET busy_until=0 WHERE owner=? AND slug=? AND revision=? AND busy_until=?').bind(owner,id,rev,until).run();
   }

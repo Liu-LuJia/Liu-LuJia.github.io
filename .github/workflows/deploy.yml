@@ -19,15 +19,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Identify content-only pushes
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          only=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            only=true
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                src/content/blog/*.md|src/site-content/about.md|src/site-content/welcome.md) ;;
+                *) only=false; break ;;
+              esac
+            done < <(git diff --no-renames --name-only -z "$BEFORE" "$GITHUB_SHA")
+          fi
+          echo "content=$only" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Validate content and build site
+        if: steps.changes.outputs.content == 'true'
+        run: npm run build && node --test tests/build.test.mjs
       - run: npm run verify
+        if: steps.changes.outputs.content != 'true'
       - run: npm run test:editor-browser
+        if: steps.changes.outputs.content != 'true'
       - run: npm run test:pwa-browser
+        if: steps.changes.outputs.content != 'true'
       - name: Test Worker with workerd and local D1
+        if: steps.changes.outputs.content != 'true'
         working-directory: worker/test
         run: |
           npm ci

@@ -272,3 +272,22 @@ site-search label { display: block; font-size: 14px; margin-bottom: 6px; }
   .article-meta-row { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
   html { scroll-padding-top: calc(84px + env(safe-area-inset-top, 0px)); }
 }
+
+#article-body :is(h1,h2,h3,h4,h5,h6) { line-height: 1.4; margin: 1em 0 .45em; border: 0; padding: 0; }
+#article-body h1 { font-size: 1.75em; }
+#article-body h2 { font-size: 1.5em; }
+#article-body h3 { font-size: 1.375em; }
+#article-body h4 { font-size: 1.25em; }
+#article-body h5 { font-size: 1.1875em; }
+#article-body h6 { font-size: 1.125em; }
+.article-header { border-bottom: 0; }
+.year-bar, .category-tabs { display: flex; align-items: stretch; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--soft); }
+.year-bar .category-tabs { flex: 1; min-width: 0; border: 0; }
+.category-tabs { padding: 0; margin: 0; gap: 0; }
+.category-tabs :is(a,button) { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); font-size: 13px; }
+.category-tabs :is([aria-current="page"],[aria-pressed="true"]) { color: var(--ink); background: var(--surface); font-weight: 600; }
+.year-bar .sort-button { align-self: center; margin: 2px 4px; flex: none; }
+.year-bar + .home-columns, .category-tabs + .archive-group { border-radius: 0 0 6px 6px; }
+@media (max-width: 760px) {
+  .home-columns.year-filtered .welcome-panel { grid-row: auto; border-top: 1px solid var(--line); border-bottom: 0; }
+}

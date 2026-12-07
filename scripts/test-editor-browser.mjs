@@ -33,11 +33,17 @@ try {
       assert.ok(await page.locator('#save').isDisabled());
       assert.ok(await page.locator('#publish').isDisabled());
       await page.locator('#slug').fill('browser-note');
+      await page.locator('#date').fill('2020-01-01');
       // Retry a failed manual save without losing the text or making a repository write.
       await page.route('**/v2/editor/save/browser-note',route=>route.fulfill({status:413,contentType:'application/json',body:'{"error":"too_large"}'}));
       await page.locator('#title').fill('浏览器测试');
       await page.locator('#save').click();
       await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('草稿保存失败'));
+      assert.equal(await page.locator('#title').inputValue(),'浏览器测试');
+      await page.unroute('**/v2/editor/save/browser-note');
+      await page.route('**/v2/editor/save/browser-note',route=>route.fulfill({status:401,json:{error:'unauthorized'}}));
+      await page.locator('#save').click();
+      await page.locator('#reauth a').waitFor();
       assert.equal(await page.locator('#title').inputValue(),'浏览器测试');
       await page.unroute('**/v2/editor/save/browser-note');
       await page.locator('#description').fill('预览检查');
@@ -72,14 +78,14 @@ try {
       page.once('dialog',d=>d.dismiss());await page.locator('#publish').click();
       assert.equal(f.writes.length,0);
       page.once('dialog',d=>d.accept());await page.locator('#publish').click();
-      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('文章已发布'));
+      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('文章已提交到仓库'));
       assert.ok(await page.locator('#publish').isDisabled());assert.ok(await page.locator('#save').isDisabled());
       await page.locator('#description').fill('');
       page.once('dialog',d=>d.accept());await page.locator('#publish').click();
       await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('发布失败'));
       await page.locator('#description').fill('新摘要');await page.locator('#title').fill('更新');
       page.once('dialog',d=>d.accept());await page.locator('#publish').click();
-      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('文章已发布'));
+      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('文章已提交到仓库'));
       await page.locator('#back').click();
       assert.match(await page.locator('#posts .open-item').textContent(),/更新.*字/);
       await page.locator('#posts .open-item').click();
@@ -98,7 +104,7 @@ try {
       await page.locator('#back').click();await page.locator('#about').click();
       assert.equal(await page.locator('#title').inputValue(),'关于这个站点');
       page.once('dialog',d=>d.accept());await page.locator('#publish').click();
-      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('页面已发布到仓库'));
+      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('页面已提交到仓库'));
       const back=await page.locator('#back').boundingBox(), state=await page.locator('#save-state').boundingBox();
       assert.ok(state.x>=back.x+back.width && state.y<back.y+back.height && back.y<state.y+state.height);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

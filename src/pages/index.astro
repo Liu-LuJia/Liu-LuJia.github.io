@@ -2,11 +2,16 @@
 import Base from '../layouts/Base.astro';
 import PostCard from '../components/PostCard.astro';
 import { Content as Welcome, frontmatter as welcome } from '../site-content/welcome.md';
-import { getPosts } from '../lib/content';
+import { getPosts, formatDate } from '../lib/content';
 const posts = await getPosts();
+const counts = new Map<string, number>();
+for (const post of posts) {
+  const year = formatDate(post.data.date).slice(0,4);
+  counts.set(year,(counts.get(year) ?? 0)+1);
+}
 ---
 <Base>
-  <div class="page-toolbar"><h1>文章</h1><span class="muted">共 {posts.length} 篇</span><button id="sort-posts" type="button" class="icon-button toolbar-end sort-button" aria-label="当前按时间倒序，点击切换为正序" title="切换为正序" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h4"/><path class="sort-arrow" d="M19 4v16m-4-4 4 4 4-4"/></svg></button><span class="sr-only" id="sort-status" role="status" aria-live="polite"></span></div>
+  <h1 class="sr-only">文章</h1><div class="year-bar"><nav class="category-tabs" aria-label="按年份筛选文章">{[["全部",posts.length], ...counts].map(([year,count]) => <button type="button" data-year={year} aria-pressed={year==="全部" ? "true" : "false"}>{year}<span>{count}</span></button>)}</nav><button id="sort-posts" type="button" class="icon-button toolbar-end sort-button" aria-label="当前按时间倒序，点击切换为正序" title="切换为正序" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h4"/><path class="sort-arrow" d="M19 4v16m-4-4 4 4 4-4"/></svg></button><span class="sr-only" id="sort-status" role="status" aria-live="polite"></span></div>
   <div class="home-columns bordered-list"><section id="home-posts" class="post-list" aria-label="按时间排序的文章">
     {posts.map((post) => <PostCard post={post} />)}
     {!posts.length && <p class="empty-state">暂无文章。</p>}
@@ -27,6 +32,13 @@ const posts = await getPosts();
       const button = document.querySelector<HTMLButtonElement>('#sort-posts')!;
       const status = document.querySelector<HTMLElement>('#sort-status')!;
       const descending = [...list.querySelectorAll<HTMLElement>(':scope > article')];
+      const years=document.querySelectorAll<HTMLButtonElement>('.year-bar [data-year]');
+      years.forEach(tab=>tab.addEventListener('click',()=>{
+        const selected=tab.dataset.year;
+        years.forEach(item=>item.setAttribute('aria-pressed',String(item===tab)));
+        for(const card of descending) card.hidden=selected!=='全部' && card.querySelector('time')?.textContent?.slice(0,4)!==selected;
+        list.parentElement?.classList.toggle('year-filtered',selected!=='全部');
+      }));
       let ascending = false;
       function applyOrder(announce = false) {
         for (const article of ascending ? [...descending].reverse() : descending) list.append(article);

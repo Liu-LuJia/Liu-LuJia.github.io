@@ -26,10 +26,13 @@ export function fixture(){
   const files=new Map(),writes=[];
   const put=(id,text)=>files.set(id,{type:'file',name:id+'.md',encoding:'base64',size:Buffer.byteLength(text),
     sha:createHash('sha1').update(text).digest('hex'),content:Buffer.from(text).toString('base64')});
-  put('@about',readFileSync(new URL('../../src/site-content/about.md',import.meta.url),'utf8'));
-  put('@welcome',readFileSync(new URL('../../src/site-content/welcome.md',import.meta.url),'utf8'));
+  put('@about','---\ntitle: 关于\n---\n保持联系');
+  put('@welcome','---\ntitle: 欢迎来访\n---\n欢迎阅读。');
   async function upstream(url,init){
     assert.equal(init.redirect,'manual');
+    if(url.startsWith('https://api.github.com/repos/Liu-LuJia/Liu-LuJia.github.io/actions/workflows/deploy.yml/runs?')){
+      return Response.json({workflow_runs:[{head_sha:'a'.repeat(40),status:'completed',conclusion:'success'}]});
+    }
     if(url==='https://api.github.com/app/installations/456/access_tokens'){
       assert.deepEqual(JSON.parse(init.body),{repositories:['Liu-LuJia.github.io'],permissions:{contents:'write'}});
       const [h,p,s]=init.headers.Authorization.slice(7).split('.');

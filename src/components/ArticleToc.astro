@@ -1,23 +1,21 @@
 ---
 import type { MarkdownHeading } from 'astro';
-interface Props { headings: MarkdownHeading[] }
-const { headings } = Astro.props;
+interface Props { headings: MarkdownHeading[]; nested?: boolean }
+const { headings, nested } = Astro.props;
 const groups: { heading: MarkdownHeading; children: MarkdownHeading[] }[] = [];
 for (const heading of headings) {
-  const last = groups.at(-1);
-  if (last && heading.depth > last.heading.depth) last.children.push(heading);
+  const parent = groups.at(-1);
+  if (parent && heading.depth > parent.heading.depth) parent.children.push(heading);
   else groups.push({ heading, children: [] });
 }
 ---
-<ul class="toc-tree">
+<ul class={nested ? undefined : 'toc-tree'}>
   {groups.map(({ heading, children }) => (
     <li>
       {children.length ? (
         <details open>
           <summary><a href={`#${heading.slug}`} title={heading.text}>{heading.text}</a></summary>
-          <ul>
-            {children.map((child) => <li><a href={`#${child.slug}`} title={child.text}>{child.text}</a></li>)}
-          </ul>
+          <Astro.self headings={children} nested />
         </details>
       ) : <a href={`#${heading.slug}`} title={heading.text}>{heading.text}</a>}
     </li>

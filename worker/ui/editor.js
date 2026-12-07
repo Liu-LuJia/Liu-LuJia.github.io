@@ -23,7 +23,7 @@ const today=()=>new Date().toLocaleDateString('sv-SE');
 const fresh=()=>({title:'',description:'',category:'随笔',date:today(),tags:[],body:''});
 let csrf='', configured=false, doc=null, stored=null, published=null, busy=false, saving=false, conflicted=false;
 let pending=Promise.resolve(), saveTimer, previewTimer;
-const reasons={draft_conflict:'草稿已在其他窗口变更或正在发布。请复制当前修改，再重新打开文章。',repository_conflict:'仓库文件版本已变更。私有草稿仍可读取；请核对仓库版本后再操作。',unauthorized:'会话已到期。请保留此页，在另一标签页登录后重新打开草稿。',origin:'请求来源验证失败。',csrf:'会话已变更。请保留当前修改并刷新页面。',app_not_configured:'GitHub App 尚未配置，可以继续写私有草稿。',app_installation:'GitHub App 安装或权限配置有误。',required_fields:'发布需要填写标题、摘要、分类和正文。',invalid_date:'请输入有效日期，且不能晚于今天。',invalid_slug:'文章路径仅支持小写英文字母、数字和单个连字符。',invalid_tags:'请检查标签长度和数量。',not_found:'未找到这篇文章。'};
+const reasons={draft_conflict:'草稿已在其他窗口变更或正在发布。请复制当前修改，再重新打开文章。',repository_conflict:'仓库文件版本已变更。私有草稿仍可读取；请核对仓库版本后再操作。',unauthorized:'会话已到期。请重新登录后回到此页保存。',origin:'请求来源验证失败。',csrf:'会话已变更。请重新登录后回到此页保存。',app_not_configured:'GitHub App 尚未配置，可以继续写私有草稿。',app_installation:'GitHub App 安装或权限配置有误。',required_fields:'发布需要填写标题、摘要、分类和正文。',invalid_date:'请输入有效日期，且不能晚于今天。',invalid_slug:'文章路径仅支持小写英文字母、数字和单个连字符。',invalid_tags:'请检查标签长度和数量。',not_found:'未找到这篇文章。'};
 function notice(text){el('notice').textContent=text;}
 reasons.too_large='文章连同属性超过 '+articleLimitLabel+' 上限。请缩短正文，或将内嵌图片改为链接。';
 function status(message,error=false){
@@ -33,16 +33,49 @@ function status(message,error=false){
 reasons.invalid_taxonomy='分类和标签需要作为页面路径，请移除斜线、问号等路径特殊字符。';
 reasons.page_fields_required='发布页面需要填写标题和正文。';
 async function api(path,data) {
+  if(data!==undefined && !el('reauth').hidden){
+    const caps=await api('capabilities');
+    csrf=caps.csrf;configured=caps.canPublish;el('reauth').hidden=true;
+  }
   const init={credentials:'same-origin',cache:'no-store',redirect:'error'};
   if(data!==undefined) Object.assign(init,{method:'POST',headers:{'Content-Type':'application/json','X-Blog-CSRF':csrf},body:JSON.stringify(data)});
   const response=await fetch('/v2/editor/'+path,init);
   const payload=await response.json();
   if(!response.ok){
+    if(response.status===401 || payload.error==='csrf')el('reauth').hidden=false;
     const error=new Error((reasons[payload.error] ?? '操作失败，请稍后重试。')+(payload.id?' · '+payload.id:''));
     error.kind=payload.error; throw error;
   }
   return payload;
 }
+let deploymentTimer, trackedCommit;
+function trackDeployment(sha){
+  clearTimeout(deploymentTimer);
+  trackedCommit=sha;
+  const output=el('deployment');
+  output.hidden=false;output.textContent='已提交到仓库';
+  if(!/^[a-f0-9]{40}$/.test(sha || ''))return;
+  try{sessionStorage.setItem('publication-commit',sha);}catch{}
+  const labels={submitted:'已提交，等待部署',deploying:'部署中',live:'已上线',failed:'部署失败，请查看部署记录'};
+  async function poll(){
+    if(sha!==trackedCommit)return;
+    if(!document.hidden){
+      try{
+        const {state}=await api('deployment/'+sha);
+        if(sha!==trackedCommit)return;
+        output.textContent=labels[state];
+        if(state==='live' || state==='failed')return;
+      }catch{
+        if(sha!==trackedCommit)return;
+        output.textContent='已提交，暂时无法查询部署状态';
+        if(!el('reauth').hidden)return;
+      }
+    }
+    deploymentTimer=setTimeout(poll,30000);
+  }
+  deploymentTimer=setTimeout(poll,4000);
+}
+try{const sha=sessionStorage.getItem('publication-commit');if(sha)trackDeployment(sha);}catch{}
 function readFields(){
   if(pages.has(doc?.slug))return {title:el('title').value,description:el('description').value,eyebrow:el('eyebrow').value,note:el('note').value,body:el('body').value};
   return {title:el('title').value,description:el('description').value,date:el('date').value,
@@ -134,8 +167,9 @@ function listAction(li,op,item,label){
   b.onclick=()=>action(async()=>{
     const retain=op==='delete' && item.revision?' 对应的私有草稿会保留。':'';
     if(!confirm('确认'+label+'「'+(item.title||item.slug)+'」？'+retain))return;
-    await api(op+'/'+item.slug,{revision:item.revision,baseSha:item.baseSha,confirm:item.slug,keepDraft:op==='delete'});
-    notice(op==='publish'?'已发布到仓库 · 等待 Pages 部署':op==='delete'?'文章已从仓库删除 · 等待 Pages 部署':'私有草稿已删除');
+    const result=await api(op+'/'+item.slug,{revision:item.revision,baseSha:item.baseSha,confirm:item.slug,keepDraft:op==='delete'});
+    if(op!=='discard')trackDeployment(result.commitSha);
+    notice(op==='publish'?'已提交到仓库':op==='delete'?'删除已提交到仓库':'私有草稿已删除');
     await library();
   });
   li.append(b);
@@ -265,20 +299,21 @@ for(const [id,label] of [['publish','发布到公开仓库'],['delete','从公�
         status('正在发布…');
       }
       const result=await api(id+'/'+doc.slug,{revision:doc.revision,confirm:doc.slug,baseSha:doc.baseSha});
+      if(id!=='discard')trackDeployment(result.commitSha);
       if(id==='publish'){
         doc.baseSha=result.baseSha;doc.revision=0;published=stored;
         const page=pages.get(doc.slug);
         el('doc-name').textContent=page?page.label:stored.title;
-        notice('');status((page?'页面':'文章')+'已发布到仓库 · 等待 Pages 部署');return;
+        notice('');status((page?'页面':'文章')+'已提交到仓库');return;
       }
-      notice(id==='discard'?'私有草稿已丢弃。':'文章已从仓库删除 · 等待 Pages 部署');await library();
+      notice(id==='discard'?'私有草稿已丢弃。':'删除已提交到仓库');await library();
     }catch(e){
       status((id==='publish'?'发布失败：':'删除失败：')+e.message,true);
     }
   });
 }
 window.addEventListener('beforeunload',event=>{if(doc && dirty())event.preventDefault();});
-window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+window.addEventListener('pageshow',event=>{if(event.persisted && !(doc && dirty()))location.reload();});
 action(async()=>{
   const caps=await api('capabilities');csrf=caps.csrf;configured=caps.canPublish;
   notice(configured?'':'GitHub App 尚未配置，可保存私有草稿。');

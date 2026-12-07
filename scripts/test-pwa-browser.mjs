@@ -105,14 +105,15 @@ try{
       await page.locator('[data-clear-search]').click();
       homeVersion++;await page.reload();
       assert.equal(await page.locator('meta[name="test-version"]').getAttribute('content'),String(homeVersion));
-      await page.goto(site+'/admin/');await page.locator('#author-login button').click();
+      await page.locator('.site-header .brand').evaluate(link=>{for(let n=0;n<5;n++)link.click();});
+      await page.waitForURL(site+'/admin/');await page.locator('#author-login button').click();
       await page.locator('#author-tools a').click();await page.locator('#new').click();
-      await page.locator('#slug').fill('pwa-note');await page.locator('#title').fill('独立窗口测试');
+      await page.locator('#date').fill('2020-01-01');await page.locator('#slug').fill('pwa-note');await page.locator('#title').fill('独立窗口测试');
       await page.locator('#description').fill('摘要');await page.locator('#body').fill('测试正文');
       await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('草稿已保存'));
       assert.equal(current.writes.length,0);
       page.once('dialog',d=>d.accept());await page.locator('#publish').click();
-      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('文章已发布'));
+      await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('文章已提交到仓库'));
       assert.deepEqual(current.writes,[{method:'PUT',id:'pwa-note'}]);
       assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
       await page.getByRole('link',{name:'返回博客'}).click();await page.getByRole('link',{name:'文章管理'}).waitFor();

@@ -7,7 +7,8 @@ const OWNER = 'Liu-LuJia';
 const OWNER_ID = 191879330;
 const SESSION = '__Host-blog-session';
 const FLOW = '__Host-blog-flow';
-const lifetime = 3600;
+const lifetime = 30 * 86400;
+const idleLifetime = 7 * 86400;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeToken = /^[A-Za-z0-9_-]{43}$/;
 
@@ -34,9 +35,17 @@ const redirect = location => reply(null,303,{Location:location});
 function page(title,content,status=200) {
   return reply('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>:root{color-scheme:light dark}body{font:16px/1.6 system-ui;max-width:42rem;margin:8vh auto;padding:0 1rem}main{border:1px solid GrayText;border-radius:6px;padding:1rem}h1{font-size:1.25rem;margin:0}button,a{font:inherit;color:inherit}form{margin:1rem 0}</style><main><h1>'+title+'</h1>'+content+'<a href="'+BLOG+'/admin/">返回博客</a></main></html>',status,{'Content-Type':'text/html;charset=utf-8'});
 }
-async function ownerSession(request,db,now) {
+async function ownerSession(request,db,now,renew) {
   const sid = readCookie(request,SESSION);
-  if (!sid || !safeToken.test(sid)) return null;
+  if (!sid) return null;
+  // The hash binds both the absolute deadline and the random secret to the D1 row.
+  const current=/^(\d{10})\.([A-Za-z0-9_-]{43})$/.exec(sid);
+  if(current){
+    const deadline=Number(current[1]);
+    if(deadline<=now)return null;
+    if(renew) return db.prepare('UPDATE author_session SET expires=MAX(expires,?) WHERE cookie_hash=? AND owner_id=? AND expires>? RETURNING cookie_hash, expires')
+      .bind(Math.min(deadline,now+idleLifetime),await digest(sid),OWNER_ID,now).first();
+  } else if (!safeToken.test(sid)) return null;
   return db.prepare('SELECT cookie_hash, expires FROM author_session WHERE cookie_hash=? AND owner_id=? AND expires>?')
     .bind(await digest(sid),OWNER_ID,now).first();
 }
@@ -82,7 +91,8 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (!editor && !['/v2/author','/v2/session','/v2/logout','/v2/author.js','/v2/author.css','/v2/preview-worker.js'].includes(path)) return json({error:'not_found'},404);
   if (!editor && request.method !== (path === '/v2/logout' ? 'POST' : 'GET')) return json({error:'method'},405);
   if ((origin && origin !== API) || (request.method !== 'GET' && origin !== API)) return json({error:'origin'},403);
-  const session = await ownerSession(request,db,now);
+  const renew = path==='/v2/author' || (editor && !path.startsWith('/v2/editor/deployment/'));
+  const session = await ownerSession(request,db,now,renew);
   if (!session) return path === '/v2/author' ? page('作者会话已结束','<p>请从博客作者页重新登录。</p>',401) : json({error:'unauthorized'},401);
   if (path === '/v2/session') return json({githubUserId:OWNER_ID,login:OWNER,expiresAt:new Date(session.expires*1000).toISOString()});
   if (editor) {
@@ -181,11 +191,11 @@ async function callback(request, env, upstream, now) {
     }
 
     enter('write_session');
-    const sid = random(), old = readCookie(request,SESSION);
+    const sid = (now+lifetime)+'.'+random(), old = readCookie(request,SESSION);
     const db = env.AUTH_DB;
     await db.batch([
       db.prepare('DELETE FROM author_session WHERE cookie_hash=? OR display_id=?').bind(await digest(old || ''),attempt.display_id),
-      db.prepare('INSERT INTO author_session(cookie_hash,owner_id,display_id,expires) VALUES(?,?,?,?)').bind(await digest(sid),OWNER_ID,attempt.display_id,now+lifetime)
+      db.prepare('INSERT INTO author_session(cookie_hash,owner_id,display_id,expires) VALUES(?,?,?,?)').bind(await digest(sid),OWNER_ID,attempt.display_id,now+idleLifetime)
     ]);
     enter('return_blog');
     const response = redirect(BLOG+'/admin/');
