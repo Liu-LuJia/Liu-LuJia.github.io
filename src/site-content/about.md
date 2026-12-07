@@ -19,11 +19,12 @@ note: 博客刚刚开始。当前标记为「示例文章」的内容用于展�
 ## Skills
 
 
-|   Others  |     |
+|||
 | --- | --- |
-|  Languages   |   `Ced` `python` `Cgbfcvd` `pydsthon`   |
+|  Languages   |   `C` `python`   |
 | Backend    |     |
 |  Frontend   |     |
+|   Others  |     |
 
 
 
