@@ -16,8 +16,8 @@ try {
       await context.route('**/*',async route=>{
         const req=route.request();
         if (new URL(req.url()).origin!==origin) return route.abort();
-        const response=await worker.fetch(new Request(req.url(),{method:req.method(),headers:await req.allHeaders(),body:req.postData()??undefined}),f.env);
-        return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+        const response=await worker.fetch(new Request(req.url(),{method:req.method(),headers:await req.allHeaders(),body:req.postDataBuffer()??undefined}),f.env);
+        return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
       });
       const page=await context.newPage();
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -99,6 +99,8 @@ try {
       await page.locator('#about').click();
       assert.equal(await page.locator('#delete').isVisible(),false);
       assert.equal(await page.locator('#date').isVisible(),false);
+      const titleFillsRow=()=>page.locator('#title').evaluate(input=>Math.abs(input.getBoundingClientRect().width-input.closest('.meta').getBoundingClientRect().width)<2);
+      assert.ok(await titleFillsRow());
       await page.locator('#title').fill('关于这个站点');
       await page.locator('#body').fill('## 联系方式\n\n新的关于页。');
       await page.locator('#back').click();await page.locator('#about').click();
@@ -110,6 +112,7 @@ try {
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       assert.deepEqual(f.writes.at(-1),{method:'PUT',id:'@about'});
       await page.locator('#back').click();await page.locator('#welcome').click();
+      assert.ok(await titleFillsRow());
       await page.locator('#body').fill('新的欢迎指引');
       const backArrow=page.getByRole('button',{name:'返回文章列表',exact:true});
       assert.equal(await backArrow.textContent(),'');
@@ -124,6 +127,38 @@ try {
       await page.waitForFunction(()=>document.getElementById('drafts').textContent==='暂无');
       assert.deepEqual(f.writes.at(-1),{method:'PUT',id:'@welcome'});
       await page.locator('#new').click();await page.locator('#title').fill('仅用来删除的草稿');
+      await page.locator('#body').fill('前后');
+      await page.locator('#body').evaluate(input=>input.setSelectionRange(1,1));
+      await page.locator('#media-panel summary').click();
+      const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=';
+      if(mobile){
+        assert.equal(await page.locator('#camera-picker').getAttribute('capture'),'environment');
+        await page.locator('#album-picker').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+      }else{
+        await page.locator('#body').evaluate((input,png)=>{
+          const dt=new DataTransfer();
+          dt.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],'photo.png',{type:'image/png'}));
+          input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+        },png);
+      }
+      await page.waitForFunction(()=>document.querySelector('#media-status').textContent.includes('已插入'));
+      assert.match(await page.locator('#body').inputValue(),/^前!\[photo\.png\].+后$/);
+      if(mobile)await page.locator('#preview-tab').click();
+      await page.waitForFunction(()=>document.querySelector('#preview img')?.naturalWidth===1);
+      assert.match(await page.locator('#preview img').getAttribute('src'),/\/v2\/editor\/media\/file\//);
+      if(mobile)await page.locator('#edit-tab').click();
+      else{
+        await page.locator('#body').evaluate(input=>{
+          const dt=new DataTransfer();dt.items.add(new File(['%PDF-1.4\n%%EOF'],'file.pdf',{type:'application/pdf'}));
+          input.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+        });
+        await page.waitForFunction(()=>document.querySelector('#body').value.includes('[file.pdf]'));
+      }
+      await page.locator('#media-list').click();
+      await page.getByRole('link',{name:'photo.png'}).waitFor();
+      await page.locator('#media-items li').filter({hasText:'photo.png'}).getByRole('button',{name:'删除'}).click();
+      await page.waitForFunction(()=>document.querySelector('#media-status').textContent.includes('仍被引用'));
+      assert.deepEqual(errors,[]);
       await page.locator('#back').click();
       page.once('dialog',d=>d.accept());await page.getByRole('button',{name:/删除私有草稿：仅用来删除/}).click();
       await page.waitForFunction(()=>document.getElementById('drafts').textContent==='暂无');

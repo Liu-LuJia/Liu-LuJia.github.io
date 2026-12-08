@@ -17,11 +17,14 @@ export function fixture(){
     const statement=sql.prepare(query);
     return {first:()=>statement.get(...args),run:()=>statement.run(...args),all:()=>({results:statement.all(...args)})};
   }};}};
+  sql.exec(readFileSync(new URL('../../worker/media-schema.sql',import.meta.url),'utf8'));
+  const objects=new Map(),publishedMedia={};
+  const MEDIA_BUCKET={async put(id,bytes){objects.set(id,bytes.slice());},async delete(id){objects.delete(id);},async get(id){const body=objects.get(id);return body?{body,size:body.length}:null;}};
   const sid=randomBytes(32).toString('base64url');
   const session='__Host-blog-session='+sid;
   sql.prepare('INSERT INTO author_session VALUES(?,?,?,?)').run(createHash('sha256').update(sid).digest('base64url'),191879330,crypto.randomUUID(),Math.ceil(Date.now()/1000)+3600);
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
-  const env={AUTH_DB,BLOG_URL:'https://liu-lujia.github.io',GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'fixture',GITHUB_CLIENT_SECRET:'fixture',
+  const env={AUTH_DB,MEDIA_BUCKET,BLOG_URL:'https://liu-lujia.github.io',GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'fixture',GITHUB_CLIENT_SECRET:'fixture',
     GH_APP_ID:'123',GH_INSTALLATION_ID:'456',GH_PRIVATE_KEY:privateKey.export({type:'pkcs1',format:'pem'})};
   const files=new Map(),writes=[];
   const put=(id,text)=>files.set(id,{type:'file',name:id+'.md',encoding:'base64',size:Buffer.byteLength(text),
@@ -30,6 +33,7 @@ export function fixture(){
   put('@welcome','---\ntitle: 欢迎来访\n---\n欢迎阅读。');
   async function upstream(url,init){
     assert.equal(init.redirect,'manual');
+    if(url==='https://liu-lujia.github.io/media-index.json')return Response.json({version:1,references:publishedMedia});
     if(url.startsWith('https://api.github.com/repos/Liu-LuJia/Liu-LuJia.github.io/actions/workflows/deploy.yml/runs?')){
       return Response.json({workflow_runs:[{head_sha:'a'.repeat(40),status:'completed',conclusion:'success'}]});
     }
@@ -72,5 +76,5 @@ export function fixture(){
   const send=(path,body,extra={})=>route(new Request(origin+'/v2/editor/'+path,{
     method:body===undefined?'GET':'POST',headers:{Cookie:session,Origin:origin,'Content-Type':'application/json',...extra},
     body:body===undefined?undefined:JSON.stringify(body)}),env,upstream);
-  return {sql,env,session,files,writes,put,upstream,send};
+  return {sql,env,session,publishedMedia,files,writes,put,upstream,send};
 }

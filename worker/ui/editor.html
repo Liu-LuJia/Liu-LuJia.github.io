@@ -17,6 +17,11 @@
 <label>日期<input id="date" type="text" placeholder="YYYY-MM-DD"></label><label>分类<input id="category" maxlength="40"></label>
 <label class="wide">摘要<input id="description" maxlength="2000"></label><label class="wide">标签<input id="tags" placeholder="用逗号分隔"></label>
 <label class="wide" hidden>标题上方文字<input id="eyebrow" maxlength="240"></label><label class="wide" hidden>页尾附注<input id="note" maxlength="2000"></label></div></fieldset>
+<details id="media-panel" class="list"><summary>图片与附件</summary>
+<div class="media-tools"><button type="button" id="choose-files">选择文件</button><button type="button" id="album">相册</button><button type="button" id="camera">拍照</button><button type="button" id="media-list">查看文件库</button>
+<input hidden id="file-picker" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.zip,.txt"><input hidden id="album-picker" type="file" multiple accept="image/*"><input hidden id="camera-picker" type="file" accept="image/*" capture="environment"></div>
+<small>支持 JPG、PNG、WebP、GIF、PDF、ZIP 和 UTF-8 文本，每个上传文件最多 10 MiB。</small><ul id="media-items"></ul><button type="button" id="more-media" hidden>更多文件</button></details>
+<p id="media-status" role="status" hidden></p>
 <div class="mobile-tabs" role="group" aria-label="编辑视图"><button id="edit-tab" aria-pressed="true">编辑</button><button id="preview-tab" aria-pressed="false">预览</button></div>
 <div class="panes" id="panes"><section class="pane input-pane"><div class="bar"><h2>Markdown</h2><div id="toolbar" role="group" aria-label="格式工具栏"><button id="add-cell" type="button" hidden>＋ 新增格子</button><button id="undo" disabled>撤回</button><button id="redo" disabled>重做</button></div></div><label class="sr" for="body">Markdown 正文</label><textarea id="body" spellcheck="false"></textarea></section>
 <section class="pane preview-pane"><div class="bar"><h2>预览</h2></div><div id="preview-scroll"><h3 id="preview-title"></h3><small id="preview-meta"></small><article id="preview"></article></div></section></div>

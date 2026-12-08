@@ -45,4 +45,11 @@ header{position:sticky;top:0;z-index:2;justify-content:space-between;border-bott
 }
 
 header form :is(a,button) { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; box-sizing: border-box; }
+.page-fields .meta > label {grid-column:1 / -1}
+#media-panel summary {cursor:pointer;padding:5px 10px;background:var(--panel)}
+@media (min-width:761px) and (pointer:fine) { #album,#camera {display:none} }
+.media-tools,#media-panel small {display:flex;flex-wrap:wrap;gap:6px;padding:5px 10px}
+#media-panel small,#media-status {color:var(--muted)}
+#media-items a {margin-right:auto;overflow-wrap:anywhere}
+#media-items button {flex:none}
 #deployment, #reauth { margin: 5px 0; color: var(--muted); }

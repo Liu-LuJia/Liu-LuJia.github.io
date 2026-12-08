@@ -1,5 +1,7 @@
 import { editorAPI, EditorError } from './editor.mjs';
 
+import {publicMedia,authorMedia} from './media.mjs';
+
 const BLOG = 'https://liu-lujia.github.io';
 const API = 'https://blog-api.liulujia.workers.dev';
 const CALLBACK = API + '/auth/callback';
@@ -59,6 +61,10 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (url.origin !== API || env.BLOG_URL?.replace(/\/$/,'') !== BLOG || env.GITHUB_OWNER?.toLowerCase() !== OWNER.toLowerCase() ||
       !db || !env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return json({error:'configuration'},503);
 
+  if(path.startsWith('/media/') && request.method==='GET'){
+    try{return await publicMedia(path.slice(7),env,upstream);}
+    catch(err){return json({error:err instanceof EditorError?err.message:'media_index'},err instanceof EditorError?err.status:503);}
+  }
   // Only this display-only endpoint allows a cross-origin response. It accepts no credentials.
   if (path === '/v2/display' && request.method === 'POST') {
     if (origin !== BLOG) return json({error:'origin'},403);
@@ -98,7 +104,14 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (editor) {
     try {
       const csrf = await digest('author-editor-v2.2:' + readCookie(request,SESSION));
-      const result = await editorAPI({path:path.slice('/v2/editor/'.length),request,env,upstream,csrf,owner:OWNER_ID});
+      const resource=path.slice('/v2/editor/'.length);
+      const context={path:resource,request,env,upstream,csrf,owner:OWNER_ID};
+      if(resource==='media' || resource.startsWith('media/')){
+        if(request.method!=='GET' && request.headers.get('X-Blog-CSRF')!==csrf)throw new EditorError(403,'csrf');
+        const result=await authorMedia(context);
+        return result instanceof Response?result:json(result);
+      }
+      const result = await editorAPI(context);
       return json(result);
     } catch (err) {
       const id=crypto.randomUUID(), known=err instanceof EditorError;

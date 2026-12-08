@@ -6,6 +6,8 @@ import toHtml from 'remark-rehype';
 import katex from 'rehype-katex';
 import serialize from 'rehype-stringify';
 
+import {privatePreview} from '../media-shared.mjs';
+
 const blog='https://liu-lujia.github.io';
 function safeUrls() {
   return tree=>{
@@ -16,7 +18,7 @@ function safeUrls() {
         delete node.properties[key];
         try {
           const url=new URL(value,blog+'/');
-          if (typeof value==='string' && url.protocol==='https:') node.properties[key]=url.href;
+          if (typeof value==='string' && url.protocol==='https:') node.properties[key]=privatePreview(url.href);
         } catch {}
         if (node.tagName==='img') node.properties.referrerPolicy='no-referrer';
         else {node.properties.target='_blank';node.properties.rel=['noopener','noreferrer'];}

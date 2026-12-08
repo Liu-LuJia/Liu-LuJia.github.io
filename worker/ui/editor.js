@@ -1,3 +1,4 @@
+import {setupMedia} from './media.js';
 import { markdownHistory } from './history.js';
 import { articleLimitLabel } from '../editor-limits.mjs';
 import { pages } from '../editor-pages.mjs';
@@ -32,13 +33,15 @@ function status(message,error=false){
 }
 reasons.invalid_taxonomy='分类和标签需要作为页面路径，请移除斜线、问号等路径特殊字符。';
 reasons.page_fields_required='发布页面需要填写标题和正文。';
+Object.assign(reasons,{media_used:'其他文章或草稿仍在引用这个文件。',media_type:'文件内容与支持的格式不符。',media_size:'上传文件不能超过 10 MiB。',media_config:'请先配置私有 R2 存储桶。',media_index:'暂时无法核对已上线的文件引用，请稍后再试。'});
 async function api(path,data) {
   if(data!==undefined && !el('reauth').hidden){
     const caps=await api('capabilities');
     csrf=caps.csrf;configured=caps.canPublish;el('reauth').hidden=true;
   }
   const init={credentials:'same-origin',cache:'no-store',redirect:'error'};
-  if(data!==undefined) Object.assign(init,{method:'POST',headers:{'Content-Type':'application/json','X-Blog-CSRF':csrf},body:JSON.stringify(data)});
+  if(data!==undefined && !(data instanceof File)) Object.assign(init,{method:'POST',headers:{'Content-Type':'application/json','X-Blog-CSRF':csrf},body:JSON.stringify(data)});
+  if(data instanceof File){init.method='POST';init.body=data;init.headers={'Content-Type':data.type,'X-Blog-CSRF':csrf,'X-File-Name':encodeURIComponent(data.name)};}
   const response=await fetch('/v2/editor/'+path,init);
   const payload=await response.json();
   if(!response.ok){
@@ -88,6 +91,7 @@ function matches(a,b){
 }
 function dirty(fields=readFields()){return !!doc && (el('slug').value.trim()!==doc.slug || !matches(fields,stored));}
 const history=markdownHistory(el('body'),edited);
+const resetMedia=setupMedia({el,api,upload:file=>api('media',file),action,history,edited});
 const narrow = matchMedia('(max-width:760px)');
 let previewWorker, rendering, renderedBody, renderedCount, nextPreview = 0;
 function previewVisible(){
@@ -204,6 +208,7 @@ function display(slug,data) {
   clearTimeout(saveTimer);conflicted=false;doc={slug,revision:data.revision,baseSha:data.baseSha};
   el('slug').value=slug;
   const page=pages.get(slug);
+  resetMedia();el('fields').classList.toggle('page-fields',!!page);
   el('add-cell').hidden=slug!=='@welcome';
   el('preview-scroll').classList.toggle('welcome-preview',slug==='@welcome');
   for(const key of ['slug','date','category','tags'])el(key).parentElement.hidden=!!page;
