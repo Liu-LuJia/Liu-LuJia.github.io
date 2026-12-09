@@ -40,7 +40,7 @@ dir /a /s /b > list.txt
 dir /a:-d /s /b > list.txt
 ```
 
-## Mac 
+## MacOS
 #### 方法1（需要安装tree）
 打开终端，cd 到目标目录（访达把文件夹拖进终端自动填充路径） 
 ```shell
