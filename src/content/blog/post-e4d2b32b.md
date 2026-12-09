@@ -19,38 +19,60 @@ tree > dir_tree.txt
 ```cmd
 tree /f > dir_tree.txt
 ```
-- 纯文本字符：
-```
+- 使用 ASCII 字符绘制文件夹结构，方便跨平台查看：
+```cmd
 tree /a > dir_tree.txt
 ```
 - 快捷复制到剪贴板（不生成文件，直接粘贴）
 ```cmd
 tree | clip
 ```
-- 导出完整路径列表
+- 导出完整路径列表（不含隐藏文件和系统文件）
 ```cmd
 dir /s /b > list.txt
 ```
-会输出每一个文件/文件夹完整绝对路径，一行一条，适合导入表格。
+- 导出完整路径列表
+```cmd
+dir /a /s /b > list.txt
+```
+- 导出文件，不含文件夹
+```cmd
+dir /a:-d /s /b > list.txt
+```
+
 ## Mac 
 #### 方法1（需要安装tree）
 打开终端，cd 到目标目录（访达把文件夹拖进终端自动填充路径） 
-```
+```shell
 brew install tree 
 ```
+若提示 `brew: command not found`，请先前往 [Homebrew 官网](https://brew.sh/zh-cn/?utm_source=chatgpt.com) 安装 Homebrew。
 - 只输出文件夹： 
-```
+```shell
 tree -d > tree.txt 
 ```
-- 文件夹+全部文件：
-```
+- 文件夹+全部文件(不显示隐藏文件)：
+```shell
 tree > tree.txt 
 ```
-- 限制层数（只看2层）：
+- 文件夹+全部文件
+```shell
+tree -a > tree.txt 
 ```
+- 限制层数（只看2层）：
+```shell
 tree -L 2 > tree.txt 
 ```
-#### 方法2：原生命令（简易目录）
-```
+#### 方法2：原生命令
+- 列出目录路径
+```bash
 find . -type d
+```
+- 保存树状结构至文件夹
+```bash
+find . -type d > dir_list.txt
+```
+- 直接复制到剪贴板：
+```bash
+tree | pbcopy
 ```
