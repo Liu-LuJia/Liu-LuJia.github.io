@@ -2,7 +2,7 @@
 title: 导出电脑系统文件结构
 description: win+mac
 date: 2026-12-09
-category: 通用技能
+category: 通用
 tags:
   - 电脑操作
   - 文件
