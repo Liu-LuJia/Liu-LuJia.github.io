@@ -6,9 +6,6 @@ note: ""
 ---
 **技术栈**
 - Languages `C` `Python` `Java`
-- Backend
-- Frontend
-- Others
 
 **保持联系**
 
