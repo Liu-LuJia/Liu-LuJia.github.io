@@ -45,3 +45,4 @@ tags:
 ⑤如果obsidian仓库太大，可以先把一部分文件从坚果云同步文件夹中挪出来，以后再慢慢往里放。或者付费升级坚果云。除了第一次上传以外，一般来说日常obsidian的修改是不会超过坚果云提供的免费额度的
 #### 5.收尾
 打开obsidian,选择open folder as vault，选中刚刚创建和同步的文件夹，打开这个仓库。
+![31242.webp](https://blog-api.liulujia.workers.dev/media/d8d230da-b359-4a96-89e8-fe39a527d5c9.webp)
