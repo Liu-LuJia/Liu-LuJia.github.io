@@ -41,7 +41,7 @@ dir /a:-d /s /b > list.txt
 ```
 
 ## macOS
-#### 方法1：使用tree命令
+### 方法1：使用tree命令
 打开终端，cd 到目标目录（访达把文件夹拖进终端自动填充路径） 
 ```shell
 brew install tree 
@@ -63,7 +63,7 @@ tree -a > tree.txt
 ```shell
 tree -L 2 > tree.txt 
 ```
-#### 方法2：使用系统内置命令
+### 方法2：使用系统内置命令
 - 列出目录路径
 ```bash
 find . -type d
