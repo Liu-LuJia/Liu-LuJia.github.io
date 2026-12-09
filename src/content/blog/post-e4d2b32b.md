@@ -1,5 +1,5 @@
 ---
-title: 导出电脑系统文件结构
+title: 导出文件夹目录结构
 description: Windows+macOS
 date: 2026-12-09
 category: 通用
@@ -40,8 +40,8 @@ dir /a /s /b > list.txt
 dir /a:-d /s /b > list.txt
 ```
 
-## MacOS
-#### 方法1（需要安装tree）
+## macOS
+#### 方法1：使用tree命令
 打开终端，cd 到目标目录（访达把文件夹拖进终端自动填充路径） 
 ```shell
 brew install tree 
@@ -63,12 +63,12 @@ tree -a > tree.txt
 ```shell
 tree -L 2 > tree.txt 
 ```
-#### 方法2：原生命令
+#### 方法2：使用系统内置命令
 - 列出目录路径
 ```bash
 find . -type d
 ```
-- 保存树状结构至文件夹
+- 将目录路径列表保存至文本文件
 ```bash
 find . -type d > dir_list.txt
 ```
