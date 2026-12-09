@@ -5,17 +5,14 @@ description: "这个博客用来收集问题、梳理知识，也留下日常生
 note: ""
 ---
 **技术栈**
-
-| 分类     | 英文名称              | 示例                                     |
-| ------ | ----------------- | -------------------------------------- |
-| 编程语言   | Languages         | C、Java、Python、JavaScript   |
-| 前端开发   | Frontend          | HTML、CSS、Tailwind CSS        |
-| 后端开发   | Backend           | Node.js    |
-| 数据存储 | Database & Cache  | MySQL         |
-| 运维部署  | DevOps            | GitHub Actions |
-| 开发工具   | Development Tools | Git、VS Code              |
-| 人工智能   | AI & ML           | PyTorch           |
-| 设计工具   | Design            | Photoshop                        |
+| Category              | Tech Stack                                     |
+| ----------------- | -------------------------------------- |
+| Languages         | C、Java、Python、JavaScript   |
+| Frontend          | HTML、CSS        |
+| Backend           | Node.js    |
+| Database  | MySQL         |
+| DevOps            | GitHub Actions |
+| Tools | Git、VS Code              |
 
 **保持联系**
 
