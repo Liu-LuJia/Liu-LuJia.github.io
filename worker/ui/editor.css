@@ -72,8 +72,20 @@ dialog [data-close] {width:28px;height:28px;padding:0;font-size:19px;line-height
   #media-menu .media-choices button {border:0;border-radius:3px;min-height:29px;padding:4px 8px}
 }
 @media (max-width:760px){
-  .input-pane.is-writing {padding-top:38px}
-  .input-pane.is-writing > .bar {position:fixed;top:var(--keyboard-top,0px);left:0;right:0;z-index:4;border-top:1px solid var(--line);padding-inline:max(8px,env(safe-area-inset-left))}
-  #body {font-size:16px}
+  #body, .meta input {font-size:16px}
+  .keyboard-open #workspace footer {bottom:var(--keyboard-inset,0px)}
+  .keyboard-open #editor-slot {min-height:var(--resting-height)}
+  html.editor-docked, .editor-docked body {overflow:hidden;overscroll-behavior:none}
+  .editor-docked #editing-area {
+    position:fixed;z-index:4;inset:var(--visible-top) 0 auto;height:var(--visible-height);
+    display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);
+  }
+  .editor-docked .mobile-tabs {padding:4px 8px}
+  .editor-docked #panes {display:flex;flex-direction:column;margin:0 8px;min-height:0}
+  .editor-docked .input-pane {display:flex;flex:1;min-height:0;flex-direction:column}
+  .editor-docked .input-pane > .bar {flex:none}
+  .editor-docked #body {flex:1;min-height:0;resize:none;overscroll-behavior:contain}
+  .editor-docked #workspace footer {position:static;padding-bottom:5px}
+
 }
 #deployment, #reauth { margin: 5px 0; color: var(--muted); }

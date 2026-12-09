@@ -1,3 +1,4 @@
+import {setupMobileViewport} from './mobile-viewport.js';
 import {setupMedia} from './media.js';
 import { markdownHistory } from './history.js';
 import { articleLimitLabel } from '../editor-limits.mjs';
@@ -271,16 +272,7 @@ for(const [name,left,right,sample] of formats){
     input.setSelectionRange(start+left.length,start+left.length+content.length);history.capture();edited();
   };el('toolbar').append(b);
 }
-function alignMobileToolbar(){
-  if(narrow.matches)el('panes').style.setProperty('--keyboard-top',(window.visualViewport?.offsetTop || 0)+'px');
-}
-const writingPane=el('body').closest('.input-pane');
-el('body').addEventListener('focus',()=>{writingPane.classList.add('is-writing');alignMobileToolbar();});
-writingPane.addEventListener('focusout',event=>{
-  if(!writingPane.contains(event.relatedTarget))writingPane.classList.remove('is-writing');
-});
-window.visualViewport?.addEventListener('resize',alignMobileToolbar);
-window.visualViewport?.addEventListener('scroll',alignMobileToolbar);
+setupMobileViewport({workspace:el('workspace'),slot:el('editor-slot'),input:el('body'),narrow});
 el('edit-tab').onclick=()=>{mode(false);el('body').focus();};el('preview-tab').onclick=()=>{mode(true);renderPreview();};
 el('add-cell').onclick=()=>{
   if(busy || doc?.slug!=='@welcome')return;

@@ -138,11 +138,45 @@ try {
         assert.equal(await page.locator('#camera').isVisible(),mobile);
       }
       if(mobile){
-        await page.locator('#body').focus();
-        await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
-        const bar=page.locator('.input-pane>.bar');
-        assert.equal(await bar.evaluate(e=>getComputedStyle(e).position),'fixed');
-        assert.ok(Math.abs((await bar.boundingBox()).y)<2);
+        const area=page.locator('#editing-area'),tabs=page.locator('.mobile-tabs'),bar=page.locator('.input-pane>.bar');
+        const footer=page.locator('#workspace footer');
+        await page.evaluate(()=>{scrollTo(0,0);document.querySelector('#body').focus({preventScroll:true});});
+        const initialTabs=await tabs.boundingBox(),initialBar=await bar.boundingBox();
+        assert.ok(initialTabs.y>40 && initialBar.y>=initialTabs.y+initialTabs.height);
+        assert.equal(await area.evaluate(el=>getComputedStyle(el).position),'static');
+        // Model an Android keyboard that resizes the layout viewport.
+        await page.setViewportSize({width:390,height:480});
+        await page.locator('html.keyboard-open').waitFor();
+        assert.equal(await area.evaluate(el=>getComputedStyle(el).position),'static');
+        await page.evaluate(()=>scrollTo(0,document.querySelector('#editor-slot').offsetTop));
+        await page.locator('html.editor-docked').waitFor();
+        assert.ok(Math.abs((await tabs.boundingBox()).y)<2);
+        assert.ok(Math.abs((await bar.boundingBox()).y-(await tabs.boundingBox()).height)<3);
+        let rect=await footer.boundingBox();
+        assert.ok(Math.abs(rect.y+rect.height-480)<2);
+        assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'hidden');
+        const bodyBox=await page.locator('#body').boundingBox();
+        assert.ok(bodyBox.height>100 && bodyBox.y+bodyBox.height<=rect.y+1);
+        await page.locator('#body').fill('长文\\n'.repeat(200));
+        const position=await page.evaluate(()=>scrollY);
+        await page.locator('#body').evaluate(el=>{el.scrollTop=100;});
+        assert.ok(await page.locator('#body').evaluate(el=>el.scrollTop>0));
+        assert.equal(await page.evaluate(()=>scrollY),position);
+        await page.setViewportSize({width:390,height:844});
+        await page.locator('html.keyboard-open').waitFor({state:'detached'});
+        assert.equal(await area.evaluate(el=>getComputedStyle(el).position),'static');
+        assert.ok(Math.abs((await tabs.boundingBox()).y-initialTabs.y)<2);
+        await page.locator('#description').evaluate(el=>el.focus({preventScroll:true}));
+        // A visual-only resize also lifts the footer while editing metadata.
+        await page.evaluate(()=>{Object.defineProperty(visualViewport,'height',{value:460,configurable:true});visualViewport.dispatchEvent(new Event('resize'));});
+        await page.locator('html.keyboard-open').waitFor();
+        assert.equal(await area.evaluate(el=>getComputedStyle(el).position),'static');
+        rect=await footer.boundingBox();
+        assert.ok(Math.abs(rect.y+rect.height-460)<2);
+        await page.evaluate(()=>{delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'));});
+        await page.locator('html.keyboard-open').waitFor({state:'detached'});
+        await page.locator('#body').fill('前后');
+        await page.locator('#body').evaluate(input=>input.setSelectionRange(1,1));
       }
       await openAttachments();
       const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=';
