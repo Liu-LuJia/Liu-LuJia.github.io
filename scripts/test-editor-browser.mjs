@@ -129,12 +129,29 @@ try {
       await page.locator('#new').click();await page.locator('#title').fill('仅用来删除的草稿');
       await page.locator('#body').fill('前后');
       await page.locator('#body').evaluate(input=>input.setSelectionRange(1,1));
-      await page.locator('#media-panel summary').click();
+      const attachments=page.getByRole('button',{name:'附件',exact:true});
+      async function openAttachments(){
+        if(mobile)await attachments.tap();
+        else {await page.locator('#body').hover();await attachments.hover();}
+        await page.locator('#media-menu[open]').waitFor();
+        assert.equal(await page.locator('#album').isVisible(),mobile);
+        assert.equal(await page.locator('#camera').isVisible(),mobile);
+      }
+      if(mobile){
+        await page.locator('#body').focus();
+        await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+        const bar=page.locator('.input-pane>.bar');
+        assert.equal(await bar.evaluate(e=>getComputedStyle(e).position),'fixed');
+        assert.ok(Math.abs((await bar.boundingBox()).y)<2);
+      }
+      await openAttachments();
       const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=';
       if(mobile){
         assert.equal(await page.locator('#camera-picker').getAttribute('capture'),'environment');
-        await page.locator('#album-picker').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+        const chosen=page.waitForEvent('filechooser');await page.locator('#album').tap();
+        await (await chosen).setFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
       }else{
+        await page.keyboard.press('Escape');
         await page.locator('#body').evaluate((input,png)=>{
           const dt=new DataTransfer();
           dt.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],'photo.png',{type:'image/png'}));
@@ -154,10 +171,46 @@ try {
         });
         await page.waitForFunction(()=>document.querySelector('#body').value.includes('[file.pdf]'));
       }
+      if(!mobile){
+        // A web editor can receive HTML-only images, file items without a FileList,
+        // a private local path, or ordinary rich text from native applications.
+        await page.locator('#body').evaluate((input,png)=>{
+          const dt=new DataTransfer();
+          dt.setData('text/html','<img src="data:image/png;base64,'+png+'">');
+          input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+        },png);
+        await page.waitForFunction(()=>document.querySelector('#body').value.includes('![图片.png]'));
+        await page.locator('#body').evaluate((input,png)=>{
+          const dt=new DataTransfer();
+          dt.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],'chat-image',{type:'application/octet-stream'}));
+          Object.defineProperty(dt,'files',{value:[]});
+          input.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+        },png);
+        await page.waitForFunction(()=>document.querySelector('#body').value.includes('![chat-image]'));
+        const previous=await page.locator('#body').inputValue();
+        await page.locator('#body').evaluate(input=>{
+          const dt=new DataTransfer();dt.setData('text/html','<img src="file:///chat-cache/original.jpg">');
+          input.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+        });
+        await page.waitForFunction(()=>document.querySelector('#media-status').textContent.includes('原图'));
+        assert.equal(await page.locator('#body').inputValue(),previous);
+        assert.ok(await page.locator('#body').evaluate(input=>{
+          const dt=new DataTransfer();dt.setData('text/plain','照常粘贴');dt.setData('text/html','<b>照常粘贴</b>');
+          return input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+        }));
+      }
+      await openAttachments();
       await page.locator('#media-list').click();
+      await page.locator('#media-library:modal').waitFor();
       await page.getByRole('link',{name:'photo.png'}).waitFor();
       await page.locator('#media-items li').filter({hasText:'photo.png'}).getByRole('button',{name:'删除'}).click();
-      await page.waitForFunction(()=>document.querySelector('#media-status').textContent.includes('仍被引用'));
+      await page.waitForFunction(()=>document.querySelector('#library-status').textContent.includes('仍被引用'));
+      const photo=page.locator('#media-items li').filter({hasText:'photo.png'});
+      await photo.getByRole('button',{name:'引用'}).click();
+      await page.waitForFunction(()=>document.querySelector('#library-status').textContent.includes('当前正文'));
+      await photo.getByRole('button',{name:'插入'}).click();
+      await page.locator('#media-library').waitFor({state:'hidden'});
+      assert.equal((await page.locator('#body').inputValue()).split('![photo.png]').length,3);
       assert.deepEqual(errors,[]);
       await page.locator('#back').click();
       page.once('dialog',d=>d.accept());await page.getByRole('button',{name:/删除私有草稿：仅用来删除/}).click();
