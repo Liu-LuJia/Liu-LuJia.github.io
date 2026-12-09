@@ -4,18 +4,12 @@ title: 你好，欢迎来到这里。
 description: "这个博客用来收集问题、梳理知识，也留下日常生活中的思考。"
 note: ""
 ---
-## 你会在这里看到什么
-
-- 技术探索：从一个问题开始，记录尝试和解决的过程。
-- 学习笔记：用自己的语言，把零散的知识连接起来。
-- 生活随笔：留住一些值得回看的想法。
-
-## 技术栈
-- Languages `C` `python`
+**技术栈**
+- Languages `C` `python` `java`
 - Backend
 - Frontend
-- Others 
+- Others
 
-## 保持联系
+**保持联系**
 
 你可以在 [GitHub](https://github.com/Liu-LuJia) 找到我，或通过 [RSS](/rss.xml) 订阅新的文章。
