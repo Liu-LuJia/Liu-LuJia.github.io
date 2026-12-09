@@ -94,6 +94,25 @@ try{
           await adjacent.click();await page.locator('#article-back[data-ready]').waitFor();
           assert.equal(await page.locator('#article-back').getAttribute('href'),'/archive/');
         }
+        // Intercept writes so the test never replaces the device clipboard.
+        await page.evaluate(()=>{
+          Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+            writeText:async text=>{document.documentElement.dataset.copied=text;}
+          }});
+        });
+        const share=page.getByRole('button',{name:'分享文章，复制链接'});
+        await share.click();
+        await page.getByRole('status').filter({hasText:'已复制文章链接'}).waitFor();
+        assert.equal(await page.locator('html').getAttribute('data-copied'),site+new URL(page.url()).pathname);
+        await page.getByRole('button',{name:'复制正文',exact:true}).click();
+        await page.getByRole('status').filter({hasText:'已复制正文'}).waitFor();
+        assert.notEqual(await page.locator('html').getAttribute('data-copied'),site+new URL(page.url()).pathname);
+        await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+        const manualLink=new Promise(resolve=>page.once('dialog',async dialog=>{
+          const value=dialog.defaultValue();await dialog.dismiss();resolve(value);
+        }));
+        await share.click();
+        assert.equal(await manualLink,site+new URL(page.url()).pathname);
         await page.locator('#article-back').click();await page.locator('.archive-group').waitFor();
       }
       await page.locator('header nav a[href="/tags/"]').click();await page.locator('.tag-directory').waitFor();

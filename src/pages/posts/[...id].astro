@@ -30,6 +30,9 @@ const { Content, headings: toc, remarkPluginFrontmatter } = await render(post);
           <button type="button" class="icon-button" id="copy-article" aria-label="复制正文" title="复制正文">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
           </button>
+          <button type="button" class="icon-button" id="share-article" aria-label="分享文章，复制链接" title="分享文章，复制链接">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg>
+          </button>
           <a class="icon-button" href="#main" aria-label="回到顶部" title="回到顶部">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20V5m-6 6 6-6 6 6"/></svg>
           </a>
@@ -95,19 +98,31 @@ const { Content, headings: toc, remarkPluginFrontmatter } = await render(post);
 
       const copyStatus = document.querySelector<HTMLElement>('#copy-article-status')!;
       let copyStatusTimer: ReturnType<typeof setTimeout>;
+      function showCopyStatus(message: string) {
+        clearTimeout(copyStatusTimer);
+        copyStatus.textContent = message;
+        copyStatusTimer = setTimeout(() => { copyStatus.textContent = ''; }, 2500);
+      }
+      document.querySelector('#share-article')?.addEventListener('click', async () => {
+        const link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href;
+        try {
+          await navigator.clipboard.writeText(link);
+          showCopyStatus('已复制文章链接');
+        } catch {
+          window.prompt('请手动复制文章链接', link);
+        }
+      });
       document.querySelector('#copy-article')?.addEventListener('click', async () => {
         const blocks = document.querySelectorAll<HTMLElement>('#article-body > *');
         const text = [...blocks].map((block) => {
           return block.querySelector<HTMLElement>(':scope > pre')?.innerText ?? block.innerText;
         }).join('\n\n');
-        clearTimeout(copyStatusTimer);
         try {
           await navigator.clipboard.writeText(text);
-          copyStatus.textContent = '已复制正文';
+          showCopyStatus('已复制正文');
         } catch {
-          copyStatus.textContent = '无法复制，请手动选取正文';
+          showCopyStatus('无法复制，请手动选取正文');
         }
-        copyStatusTimer = setTimeout(() => { copyStatus.textContent = ''; }, 2500);
       });
 
       const toolbarTemplate = document.querySelector<HTMLTemplateElement>('#code-block-toolbar')!;
