@@ -1,5 +1,5 @@
 ---
-title: 初级篆刻
+title: 初级篆刻技法
 description: 简单篆刻教程
 date: 2026-12-09
 category: 技能
