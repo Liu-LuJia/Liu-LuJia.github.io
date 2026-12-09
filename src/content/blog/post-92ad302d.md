@@ -8,7 +8,7 @@ tags:
   - Java
   - 转载
 ---
-来源：[知乎@W凯](https://zhuanlan.zhihu.com/p/528004292)
+来源：[知乎 @W凯](https://www.oracle.com/java/technologies/downloads/)
 
 如有侵权，请联系删除。
 
