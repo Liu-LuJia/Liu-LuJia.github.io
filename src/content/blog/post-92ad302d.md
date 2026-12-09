@@ -5,6 +5,6 @@ date: 2026-12-09
 category: 技术
 tags:
   - 环境配置
-  - java
+  - Java
 ---
 来源：https://zhuanlan.zhihu.com/p/528004292
