@@ -1,5 +1,5 @@
 ---
-title: Obsidian同步详细版方案【安卓+win】
+title: Obsidian同步详细版方案【安卓-Windows】
 description: 坚果云App+FolderSync【免费，不使用插件】
 date: 2026-12-07
 category: 效率工具
