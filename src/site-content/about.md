@@ -5,7 +5,7 @@ description: "这个博客用来收集问题、梳理知识，也留下日常生
 note: ""
 ---
 **技术栈**
-- Languages `C` `python` `java`
+- Languages `C` `Python` `Java`
 - Backend
 - Frontend
 - Others
