@@ -1,6 +1,6 @@
 ---
 title: 导出电脑系统文件结构
-description: win+mac
+description: Windows+macOS
 date: 2026-12-09
 category: 通用
 tags:
