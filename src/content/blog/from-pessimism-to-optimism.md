@@ -5,6 +5,7 @@ date: 2026-12-11
 category: 自我修养
 tags:
   - 修养
+  - 转载
 ---
 转载：[作者：q9adg 来源：知乎 ](https://www.zhihu.com/question/266034365/answer/557697304)
 
