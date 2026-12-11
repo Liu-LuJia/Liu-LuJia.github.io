@@ -2,7 +2,7 @@
 title: 悲观的人如何变得乐观
 description: 转载文章
 date: 2026-12-11
-category: 自我修养
+category: 修养
 tags:
   - 修养
   - 转载
