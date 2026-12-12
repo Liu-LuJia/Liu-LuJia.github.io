@@ -7,6 +7,7 @@ import {route} from '../../worker/index.mjs';
 export const origin='https://blog-api.liulujia.workers.dev';
 export const article={title:'测试文章',description:'摘要',category:'随笔',tags:['数学'],body:'## 公式\n\n$x^2$\n',date:'2020-01-01'};
 export function fixture(){
+  let staged,paths;
   const sql=new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../../worker/schema.sql',import.meta.url),'utf8'));
   const AUTH_DB={batch(statements){
@@ -48,6 +49,31 @@ export function fixture(){
     const u=new URL(url);
     const prefix='/repos/Liu-LuJia/Liu-LuJia.github.io/contents/src/content/blog';
     assert.equal(u.origin,'https://api.github.com');
+    const git=u.pathname.split('/git/')[1];
+    const parent='c'.repeat(40),next='d'.repeat(40);
+    if(git==='ref/heads/main')return Response.json({object:{sha:parent}});
+    if(git==='commits/'+parent)return Response.json({tree:{sha:'original'}});
+    if(git==='blobs'){
+      staged=JSON.parse(init.body).content;
+      return Response.json({sha:createHash('sha1').update(staged).digest('hex')});
+    }
+    if(git==='trees'){
+      const change=JSON.parse(init.body);
+      assert.equal(change.base_tree,'original');
+      assert.equal(change.tree[0].sha,null);
+      paths=change.tree.map(entry=>entry.path.slice('src/content/blog/'.length,-3));
+      return Response.json({sha:'updated'});
+    }
+    if(git==='commits'){
+      assert.deepEqual(JSON.parse(init.body).parents,[parent]);
+      return Response.json({sha:next});
+    }
+    if(git==='refs/heads/main'){
+      assert.equal(init.method,'PATCH');
+      assert.deepEqual(JSON.parse(init.body),{sha:next,force:false});
+      put(paths[1],staged);files.delete(paths[0]);
+      return Response.json({});
+    }
     if(u.pathname.startsWith('/repos/Liu-LuJia/Liu-LuJia.github.io/git/blobs/')){
       const sha=u.pathname.split('/').pop();
       const blob=[...files.values()].find(f=>f.sha===sha);

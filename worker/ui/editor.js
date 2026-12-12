@@ -90,7 +90,8 @@ function matches(a,b){
   return a.body===b.body && a.title===b.title && a.description===b.description && a.date===b.date &&
     a.category===b.category && a.tags.length===b.tags.length && a.tags.every((t,i)=>t===b.tags[i]);
 }
-function dirty(fields=readFields()){return !!doc && (el('slug').value.trim()!==doc.slug || !matches(fields,stored));}
+reasons.slug_taken='目标路径已被占用，请修改路径后重试。';
+function dirty(fields=readFields()){return !!doc && (el('slug').value.trim()!==doc.target || !matches(fields,stored));}
 const history=markdownHistory(el('body'),edited);
 const resetMedia=setupMedia({el,api,upload:file=>api('media',file),action,history,edited});
 const narrow = matchMedia('(max-width:760px)');
@@ -151,7 +152,7 @@ function mode(preview){
 }
 function controls(){
   el('fields').disabled=busy;el('body').disabled=busy;
-  el('slug').disabled=busy || !!doc?.baseSha;
+  el('slug').disabled=busy;
   for(const id of ['save','discard','delete','publish','back','new','about','welcome']) el(id).disabled=busy;
   updateSaveButtons(readFields());
   el('delete').hidden=!doc?.baseSha || pages.has(doc.slug);el('discard').hidden=!doc?.revision;
@@ -159,7 +160,8 @@ function controls(){
 }
 function updateSaveButtons(fields){
   const unsaved=dirty(fields);
-  el('publish').disabled=busy || !configured || conflicted || matches(fields,published) || (!doc?.revision && !unsaved);
+  const unchanged=matches(fields,published) && el('slug').value.trim()===doc?.slug;
+  el('publish').disabled=busy || !configured || conflicted || unchanged || (!doc?.revision && !unsaved);
   el('save').disabled=busy || saving || conflicted || !unsaved;
   return unsaved;
 }
@@ -171,7 +173,8 @@ function listAction(li,op,item,label){
   b.disabled=op==='publish' && !configured;
   b.onclick=()=>action(async()=>{
     const retain=op==='delete' && item.revision?' 对应的私有草稿会保留。':'';
-    if(!confirm('确认'+label+'「'+(item.title||item.slug)+'」？'+retain))return;
+    const move=op==='publish' && item.baseSha && item.target?'\n路径将从 '+item.slug+' 改为 '+item.target+'，旧链接将失效。':'';
+    if(!confirm('确认'+label+'「'+(item.title||item.slug)+'」？'+retain+move))return;
     const result=await api(op+'/'+item.slug,{revision:item.revision,baseSha:item.baseSha,confirm:item.slug,keepDraft:op==='delete'});
     if(op!=='discard')trackDeployment(result.commitSha);
     notice(op==='publish'?'已提交到仓库':op==='delete'?'删除已提交到仓库':'私有草稿已删除');
@@ -207,7 +210,8 @@ async function library(){
 }
 function display(slug,data) {
   clearTimeout(saveTimer);conflicted=false;doc={slug,revision:data.revision,baseSha:data.baseSha};
-  el('slug').value=slug;
+  doc.target=data.target || slug;
+  el('slug').value=doc.target;
   const page=pages.get(slug);
   resetMedia();el('fields').classList.toggle('page-fields',!!page);
   el('add-cell').hidden=slug!=='@welcome';
@@ -232,9 +236,10 @@ async function save(){
   saving=true;controls();status('正在保存草稿…');
   try {
     if(!pages.has(doc.slug) && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw new Error(reasons.invalid_slug);
-    const source=doc.revision ? doc.slug : id;
+    const source=doc.revision || doc.baseSha ? doc.slug : id;
     const result=await api('save/'+source,{baseSha:doc.baseSha,revision:doc.revision,fields:snapshot,newSlug:id!==source?id:undefined});
-    doc.slug=id;doc.revision=result.revision;stored=snapshot;
+    if(!doc.baseSha)doc.slug=id;
+    doc.target=id;doc.revision=result.revision;stored=snapshot;
     status(dirty()?'有待保存的修改':'草稿已保存 · 私有');
   }catch(e){
     if(e.kind==='draft_conflict' && doc.revision)conflicted=true;
@@ -297,7 +302,9 @@ el('back').onclick=()=>action(async()=>{
 for(const [id,label] of [['publish','发布到公开仓库'],['delete','从公开仓库删除文章及此草稿'],['discard','丢弃这份私有草稿']]){
   el(id).onclick=()=>action(async()=>{
     clearTimeout(saveTimer);await pending.catch(()=>{});
-    if(!confirm('确认'+label+'「'+(el('title').value||el('slug').value)+'」？')){
+    const target=el('slug').value.trim();
+    const change=id==='publish' && doc.baseSha && target!==doc.slug?'\n路径将从 '+doc.slug+' 改为 '+target+'，旧链接将失效。':'';
+    if(!confirm('确认'+label+'「'+(el('title').value||el('slug').value)+'」？'+change)){
       if(dirty() && !conflicted) saveTimer=setTimeout(()=>flush().catch(()=>{}),900);
       return;
     }
@@ -310,6 +317,12 @@ for(const [id,label] of [['publish','发布到公开仓库'],['delete','从公�
       const result=await api(id+'/'+doc.slug,{revision:doc.revision,confirm:doc.slug,baseSha:doc.baseSha});
       if(id!=='discard')trackDeployment(result.commitSha);
       if(id==='publish'){
+        if(result.slug){
+          doc.slug=result.slug;
+          const url=new URL(location.href);
+          url.searchParams.set('post',doc.slug);
+          window.history.replaceState(null,'',url);
+        }
         doc.baseSha=result.baseSha;doc.revision=0;published=stored;
         const page=pages.get(doc.slug);
         el('doc-name').textContent=page?page.label:stored.title;

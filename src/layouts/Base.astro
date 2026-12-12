@@ -65,7 +65,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
       <div class="search-results"></div>
     </section></>}
     <main id="main" class="site-main" tabindex="-1"><slot /></main>
-    {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss.xml">RSS</a><a href={site.github}>GitHub</a></div></footer>}
+    {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss/">RSS</a><a href={site.github}>GitHub</a></div></footer>}
     <script>
       import "../admin/client";
       import "../lib/public-navigation";

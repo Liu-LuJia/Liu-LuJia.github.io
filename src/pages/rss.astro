@@ -1,0 +1,51 @@
+---
+import Base from '../layouts/Base.astro';
+import {site} from '../config';
+const feed=new URL('/rss.xml',site.url).href;
+---
+<Base title="RSS 订阅">
+  <section class="feed">
+    <h1>RSS 订阅</h1>
+    <div class="content">
+      <p>复制订阅地址，在 RSS 阅读器中选择「添加订阅」，粘贴地址并确认，即可接收新文章全文。</p>
+      <div class="address">
+        <input id="feed-url" readonly aria-label="订阅地址" value={feed} />
+        <button id="copy-feed" type="button">复制</button>
+      </div>
+      <div class="links"><a href="/rss.xml" data-astro-reload>查看原始 XML ↗</a><span role="status" id="feed-status"></span></div>
+    </div>
+  </section>
+</Base>
+<style>
+  .feed {border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:14px}
+  h1 {margin:0;padding:8px 14px;font-size:16px;background:var(--soft);border-bottom:1px solid var(--line)}
+  .content {padding:14px;max-width:44rem}
+  p {margin:0 0 12px}
+  .address,.links {display:flex;align-items:center}
+  input,button {border:1px solid var(--line);background:var(--bg);color:inherit;padding:6px 9px;height:36px}
+  input {flex:1;min-width:0;border-radius:5px 0 0 5px;font:13px ui-monospace,monospace}
+  button {border-radius:0 5px 5px 0;border-left:0;background:var(--soft)}
+  button:hover {background:var(--accent-soft)}
+  .links {margin-top:10px;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+  a {text-decoration:underline}
+</style>
+<script>
+  function initializeFeed(){
+    const input=document.querySelector<HTMLInputElement>('#feed-url');
+    const button=document.querySelector<HTMLButtonElement>('#copy-feed');
+    const status=document.querySelector<HTMLElement>('#feed-status');
+    if(!input || !button || !status)return;
+    button.onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(input.value);
+        status.textContent='已复制订阅地址';
+      }catch{
+        input.focus();
+        input.select();
+        status.textContent='已选中地址，请手动复制';
+      }
+    };
+  }
+  initializeFeed();
+  document.addEventListener('astro:page-load',initializeFeed);
+</script>

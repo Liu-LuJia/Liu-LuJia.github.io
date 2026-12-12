@@ -16,4 +16,4 @@ note: ""
 
 **保持联系**
 
-你可以在 [GitHub](https://github.com/Liu-LuJia) 找到我，或通过 [RSS](/rss.xml) 订阅新的文章。
+你可以在 [GitHub](https://github.com/Liu-LuJia) 找到我，或通过 [RSS](/rss/) 订阅新的文章。

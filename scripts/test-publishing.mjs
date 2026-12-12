@@ -37,6 +37,10 @@ try {
   assert.ok(output.includes(`${token}-public`));
   assert.ok(!output.includes(`${token}-draft`), 'Draft leaked into static output');
   assert.ok(!output.includes(`${token}-future`), 'Future post leaked into static output');
+  const rss=await readFile('dist/rss.xml','utf8');
+  for(const expected of ['content:encoded','长文末段校验','language-math','E=mc^2','language-python',
+    'https://blog-api.liulujia.workers.dev/media/'+media.get('public'),
+    'https://liu-lujia.github.io/posts/'+token+'-public/'])assert.ok(rss.includes(expected),expected);
   const html = await readFile(`dist/posts/${token}-public/index.html`, 'utf8');
   const index=JSON.parse(await readFile('dist/media-index.json','utf8'));
   assert.deepEqual(index.references[media.get('public')],['/posts/'+token+'-public/']);

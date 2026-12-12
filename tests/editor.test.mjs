@@ -129,3 +129,20 @@ test('repository list deletion keeps the independent private draft and checks th
   assert.equal(retained.fields.body,'保留草稿');assert.equal(retained.baseSha,null);
   assert.equal(f.files.has(id),false);
 });
+
+test('published path changes stay private until confirmed and never overwrite another post',async t=>{
+  const f=await editor(t);
+  const first=await (await f.write('save/old',{fields:article,revision:0,baseSha:null})).json();
+  const {baseSha}=await (await f.write('publish/old',{confirm:'old',revision:first.revision})).json();
+  const {revision}=await (await f.write('save/old',{fields:article,revision:0,baseSha,newSlug:'new'})).json();
+  assert.equal((await (await f.send('document/old')).json()).target,'new');
+  assert.ok(!f.files.has('new'));
+  const publish=()=>f.write('publish/old',{confirm:'old',revision});
+  f.put('new','occupied');
+  assert.equal((await publish()).status,409);
+  assert.equal(f.files.get('old').sha,baseSha);
+  f.files.delete('new');
+  assert.equal((await (await publish()).json()).slug,'new');
+  assert.ok(!f.files.has('old'));
+  assert.equal(f.files.get('new').sha,baseSha);
+});
