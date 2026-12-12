@@ -72,13 +72,17 @@ dialog [data-close] {width:28px;height:28px;padding:0;font-size:19px;line-height
   #media-menu .media-choices button {border:0;border-radius:3px;min-height:29px;padding:4px 8px}
 }
 @media (max-width:760px){
-  #body, .meta input {font-size:16px}
+  html {-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  #body, .meta input {font-size:16px;max-width:100%;min-width:0}
+  .meta {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .meta label,#editing-area,#panes,.input-pane,.input-pane>.bar {min-width:0;max-width:100%}
+  #body {overflow-wrap:anywhere;resize:none}
   .keyboard-open #workspace footer {bottom:var(--keyboard-inset,0px)}
   .keyboard-open #editor-slot {min-height:var(--resting-height)}
   html.editor-docked, .editor-docked body {overflow:hidden;overscroll-behavior:none}
   .editor-docked #editing-area {
     position:fixed;z-index:4;inset:var(--visible-top) 0 auto;height:var(--visible-height);
-    display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);
   }
   .editor-docked .mobile-tabs {padding:4px 8px}
   .editor-docked #panes {display:flex;flex-direction:column;margin:0 8px;min-height:0}

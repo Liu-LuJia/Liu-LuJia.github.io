@@ -278,6 +278,18 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
     // Random revisions avoid ABA when a deleted draft is recreated in another tab.
     const version=crypto.getRandomValues(new Uint32Array(1))[0]+1;
     const stamp=Date.now();
+    if(input.newSlug!==undefined){
+      checkSlug(input.newSlug);
+      if(!row || page || base!==null)fail(409,'draft_conflict');
+      if(appReady(env) && await (await github(env,upstream))(input.newSlug))fail(409,'slug_taken');
+      const moved=await get('UPDATE OR IGNORE article_draft SET slug=?,data=?,revision=?,modified=? WHERE owner=? AND slug=? AND revision=? AND base_sha IS NULL AND busy_until<=? RETURNING revision',
+        input.newSlug,data,version,stamp,owner,id,rev,stamp);
+      if(!moved){
+        if(await get('SELECT 1 FROM article_draft WHERE owner=? AND slug=?',owner,input.newSlug))fail(409,'slug_taken');
+        fail(409,'draft_conflict');
+      }
+      return {revision:moved.revision};
+    }
     const saved=row ? await get('UPDATE article_draft SET data=?,revision=?,modified=? WHERE owner=? AND slug=? AND revision=? AND busy_until<=? RETURNING revision',data,version,stamp,owner,id,rev,stamp)
       : await get('INSERT INTO article_draft(owner,slug,data,revision,modified,base_sha) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING revision',owner,id,data,version,stamp,base);
     if (!saved) fail(409,'draft_conflict');

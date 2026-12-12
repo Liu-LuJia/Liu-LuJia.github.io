@@ -127,6 +127,13 @@ try {
       await page.waitForFunction(()=>document.getElementById('drafts').textContent==='暂无');
       assert.deepEqual(f.writes.at(-1),{method:'PUT',id:'@welcome'});
       await page.locator('#new').click();await page.locator('#title').fill('仅用来删除的草稿');
+      await page.locator('#body').fill('第一行\n第二行');
+      await page.waitForFunction(()=>document.querySelector('#save-state').textContent.includes('草稿已保存'));
+      await page.locator('#slug').fill('renamed-note');
+      await page.waitForFunction(()=>document.querySelector('#save-state').textContent.includes('草稿已保存'));
+      if(mobile)await page.locator('#preview-tab').click();
+      await page.locator('#preview p br').waitFor({state:'attached'});
+      if(mobile)await page.locator('#edit-tab').click();
       await page.locator('#body').fill('前后');
       await page.locator('#body').evaluate(input=>input.setSelectionRange(1,1));
       const attachments=page.getByRole('button',{name:'附件',exact:true});
@@ -150,6 +157,7 @@ try {
         assert.equal(await area.evaluate(el=>getComputedStyle(el).position),'static');
         await page.evaluate(()=>scrollTo(0,document.querySelector('#editor-slot').offsetTop));
         await page.locator('html.editor-docked').waitFor();
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.querySelector('#body').getBoundingClientRect().right<=innerWidth));
         assert.ok(Math.abs((await tabs.boundingBox()).y)<2);
         assert.ok(Math.abs((await bar.boundingBox()).y-(await tabs.boundingBox()).height)<3);
         let rect=await footer.boundingBox();

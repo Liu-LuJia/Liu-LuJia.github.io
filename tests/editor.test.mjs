@@ -24,6 +24,21 @@ test('owner-only private drafts, CSRF, path confinement, optimistic save and dis
   assert.equal((await(await f.send('drafts')).json()).items.length,0);
   assert.deepEqual(f.writes,[]);
 });
+test('saved drafts can move without replacing another draft or a published post',async t=>{
+  const f=await editor(t);
+  const data={fields:article,revision:0,baseSha:null};
+  const {revision}=await (await f.write('save/original',data)).json();
+  await f.write('save/occupied',data);
+  f.put('existing','published');
+  const move=newSlug=>f.write('save/original',{...data,revision,newSlug});
+  for(const id of ['occupied','existing'])assert.equal((await move(id)).status,409);
+  assert.equal((await move('../outside')).status,400);
+  assert.ok((await move('renamed')).ok);
+  assert.equal((await move('stale')).status,409);
+  assert.equal((await f.send('document/original')).status,404);
+  assert.deepEqual((await (await f.send('document/renamed')).json()).fields,article);
+  assert.deepEqual(f.writes,[]);
+});
 test('App-signed new post, edits preserve metadata, stale SHA prevents update and delete',async t=>{
   const f=await editor(t),id='first';
   const save=async(doc)=> (await f.write('save/'+id,doc)).json();

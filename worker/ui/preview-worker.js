@@ -2,6 +2,7 @@ import { unified } from 'unified';
 import parse from 'remark-parse';
 import math from 'remark-math';
 import gfm from 'remark-gfm';
+import {markdownBreaks} from '../markdown-breaks.mjs';
 import toHtml from 'remark-rehype';
 import katex from 'rehype-katex';
 import serialize from 'rehype-stringify';
@@ -29,7 +30,7 @@ function safeUrls() {
   };
 }
 // Raw HTML is dropped before rendering. MathML uses the browser's own math fonts.
-const renderer=unified().use(parse).use(gfm).use(math).use(toHtml).use(safeUrls)
+const renderer=unified().use(parse).use(gfm).use(math).use(markdownBreaks).use(toHtml).use(safeUrls)
   .use(katex,{output:'mathml',trust:false,maxExpand:500,throwOnError:false}).use(serialize);
 
 import { wordCount } from '../editor-pages.mjs';

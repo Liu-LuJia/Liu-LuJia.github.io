@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import { unified } from '@astrojs/markdown-remark';
 import sitemap from '@astrojs/sitemap';
 import remarkMath from 'remark-math';
+import {markdownBreaks} from './worker/markdown-breaks.mjs';
 import rehypeKatex from 'rehype-katex';
 
 export default defineConfig({
@@ -13,7 +14,7 @@ export default defineConfig({
   integrations: [sitemap({ filter: (page) => !/\/(admin|404)\/?$/.test(page) && !page.includes('/categories/') })],
   markdown: {
     processor: unified({
-      remarkPlugins: [remarkMath, () => (tree, file) => {
+      remarkPlugins: [remarkMath, markdownBreaks, () => (tree, file) => {
         const hasMath = node => node.type === 'math' || node.type === 'inlineMath' || (node.type === 'code' && node.lang === 'math') || !!node.children?.some(hasMath);
         file.data.astro.frontmatter.hasMath = hasMath(tree);
       }],

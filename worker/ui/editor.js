@@ -151,7 +151,7 @@ function mode(preview){
 }
 function controls(){
   el('fields').disabled=busy;el('body').disabled=busy;
-  el('slug').disabled=busy || saving || !!doc?.revision || !!doc?.baseSha;
+  el('slug').disabled=busy || !!doc?.baseSha;
   for(const id of ['save','discard','delete','publish','back','new','about','welcome']) el(id).disabled=busy;
   updateSaveButtons(readFields());
   el('delete').hidden=!doc?.baseSha || pages.has(doc.slug);el('discard').hidden=!doc?.revision;
@@ -232,11 +232,13 @@ async function save(){
   saving=true;controls();status('正在保存草稿…');
   try {
     if(!pages.has(doc.slug) && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw new Error(reasons.invalid_slug);
-    const result=await api('save/'+id,{baseSha:doc.baseSha,revision:doc.revision,fields:snapshot});
+    const source=doc.revision ? doc.slug : id;
+    const result=await api('save/'+source,{baseSha:doc.baseSha,revision:doc.revision,fields:snapshot,newSlug:id!==source?id:undefined});
     doc.slug=id;doc.revision=result.revision;stored=snapshot;
     status(dirty()?'有待保存的修改':'草稿已保存 · 私有');
   }catch(e){
-    if(e.kind==='draft_conflict')conflicted=true;
+    if(e.kind==='draft_conflict' && doc.revision)conflicted=true;
+    if(e.kind==='slug_taken' || (e.kind==='draft_conflict' && !doc.revision))e.message='路径已被占用，请换一个路径再保存。';
     status('草稿保存失败：'+e.message,true);throw e;
   }finally{saving=false;controls();}
 }

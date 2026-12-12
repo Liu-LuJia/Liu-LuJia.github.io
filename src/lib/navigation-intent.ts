@@ -11,7 +11,7 @@ if ('serviceWorker' in navigator && !(navigator as Navigator & {connection?:{sav
     if(event.pointerType!=='mouse')return;
     const link=linkAt(event.target);
     if(link && link!==linkAt(event.relatedTarget)){
-      clearTimeout(timer);timer=setTimeout(()=>warm(link),100);
+      clearTimeout(timer);timer=setTimeout(()=>warm(link),50);
     }
   });
   document.addEventListener('pointerout',event=>{
@@ -20,4 +20,15 @@ if ('serviceWorker' in navigator && !(navigator as Navigator & {connection?:{sav
   document.addEventListener('pointerdown',event=>{
     if(event.isPrimary && event.button===0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)warm(linkAt(event.target));
   },{passive:true});
+  const connection=(navigator as Navigator & {connection?:{effectiveType?:string}}).connection;
+  if(!/2g|3g/.test(connection?.effectiveType ?? '')){
+    const prepareMenu=()=>{
+      if(document.visibilityState!=='visible')return;
+      document.querySelectorAll<HTMLAnchorElement>('.site-header nav a').forEach(warm);
+    };
+    navigator.serviceWorker.ready.then(()=>{
+      if('requestIdleCallback' in window)window.requestIdleCallback(prepareMenu,{timeout:1500});
+      else setTimeout(prepareMenu,300);
+    });
+  }
 }
