@@ -172,6 +172,8 @@ try{
       assert.equal(await page.locator('#appThemeColor').getAttribute('content'),theme==='dark'?'#262626':'#f6f6f6');
       await page.locator('#newDoc').click();await page.locator('#title').fill('PWA 测试');
       await page.locator('#source').fill('甲乙丙丁');
+      await page.locator('#source').press('End');await page.keyboard.press('ArrowLeft');await page.keyboard.press('Space');assert.equal(await page.locator('#source').inputValue(),'甲乙丙 丁');
+      await page.locator('#source').fill('甲乙丙丁');
       const titleBox=await page.locator('#title').boundingBox(),splitBox=await page.locator('#splitTrigger').boundingBox();
       assert.ok(Math.abs(titleBox.width-splitBox.width)<2&&Math.abs(titleBox.height-splitBox.height)<2);
       await page.locator('#splitTrigger').click();await page.locator('#splitDialog').waitFor();
@@ -204,11 +206,34 @@ try{
       await token.focus();await page.keyboard.press('Enter');assert.equal(await token.getAttribute('aria-pressed'),'true');
       await page.locator('#peek').click();assert.equal(await page.locator('#reading .mask-token').count(),0);
       await page.locator('#peek').click();assert.equal(await token.getAttribute('aria-pressed'),'true');
-      await token.focus();await page.keyboard.press('Space');assert.equal(await token.getAttribute('aria-pressed'),'false');
+      await token.focus();await page.keyboard.press(mobile?'Space':'Enter');assert.equal(await token.getAttribute('aria-pressed'),'false');
       await token.click();
       await page.locator('#steps button').filter({hasText:'朗读'}).click();
       await page.locator('#steps button').filter({hasText:'三张'}).click();
       assert.equal(await token.getAttribute('aria-pressed'),'false');
+      if(!mobile){
+        assert.equal(await page.evaluate(()=>matchMedia('(any-pointer: fine) and (any-hover: hover)').matches),true);
+        await page.keyboard.press('ArrowLeft');assert.equal(await page.locator('#position').textContent(),'7/9');
+        await page.keyboard.press('ArrowRight');assert.equal(await page.locator('#position').textContent(),'8/9');
+        await token.click();
+        await page.keyboard.press('Space');assert.equal(await page.locator('#peek').getAttribute('aria-pressed'),'true');
+        await page.keyboard.press('Space');assert.equal(await page.locator('#peek').getAttribute('aria-pressed'),'false');
+        assert.equal(await token.getAttribute('aria-pressed'),'true');
+        await page.keyboard.press('ArrowUp');assert.equal(await page.locator('#navChapterCount').textContent(),'· 1/2节');
+        await page.keyboard.press('ArrowDown');assert.equal(await page.locator('#navChapterCount').textContent(),'· 2/2节');
+        assert.equal(await page.locator('#position').textContent(),'1/9');
+        await page.keyboard.press('ArrowDown');assert.equal(await page.locator('#navChapterCount').textContent(),'· 2/2节');
+        await page.keyboard.press('ArrowLeft');assert.equal(await page.locator('#position').textContent(),'1/9');
+        await page.keyboard.press('ArrowUp');assert.equal(await page.locator('#navChapterCount').textContent(),'· 1/2节');
+        assert.equal(await page.locator('#position').textContent(),'8/9');
+        await page.locator('#shuffle').click();await page.locator('#appDialog').waitFor();
+        await page.keyboard.press('ArrowRight');assert.equal(await page.locator('#position').textContent(),'8/9');
+        await page.locator('#dialogCancel').click();
+        await page.keyboard.press('ArrowRight');assert.equal(await page.locator('#position').textContent(),'9/9');
+        await page.keyboard.press('ArrowRight');await page.locator('#appDialog').waitFor();
+        assert.equal(await page.locator('#completionToggle').getAttribute('aria-pressed'),'true');
+        await page.locator('#dialogCancel').click();await page.locator('#completionToggle').click();
+      }
       await page.locator('#completionToggle').click();await page.reload();
       assert.equal(await page.locator('#completionToggle').getAttribute('aria-pressed'),'true');
       await page.locator('#completionToggle').click();assert.equal(await page.locator('#completionToggle').getAttribute('aria-pressed'),'false');
