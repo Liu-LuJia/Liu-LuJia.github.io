@@ -1,0 +1,26 @@
+{
+  "id": "/recite/",
+  "name": "诵而记",
+  "short_name": "诵而记",
+  "lang": "zh-CN",
+  "description": "逐步减少视觉提示的背诵辅助工具",
+  "start_url": "/recite/",
+  "scope": "/recite/",
+  "display": "standalone",
+  "theme_color": "#f6f6f6",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/recite/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/recite/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
