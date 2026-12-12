@@ -144,6 +144,62 @@ try{
       finally{await context.close();current.sql.close();}
     }
   }
+
+  // Separate Recite install/launch and interactions: no real user data or blog changes.
+  for(const mobile of [false,true]){
+    const context=await chromium.launchPersistentContext('',{headless:true,args,executablePath:process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':'/usr/bin/google-chrome'),
+      viewport:mobile?{width:390,height:844}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile,colorScheme:mobile?'dark':'light'});
+    let installed=false,cdp;
+    const appId=site+'/recite/';
+    try{
+      let page=await context.newPage();
+      // Install the blog's root worker first, then verify the narrower worker wins only inside Recite.
+      await page.goto(site);await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js'));
+      await page.goto(appId);
+      await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/recite/sw.js'));
+      assert.equal(await page.evaluate(async()=> (await navigator.serviceWorker.getRegistration(location.href)).scope),appId);
+      cdp=await context.newCDPSession(page);
+      const manifest=await cdp.send('Page.getAppManifest');assert.deepEqual(manifest.errors,[]);
+      const data=JSON.parse(manifest.data);assert.equal(data.id,'/recite/');assert.equal(data.scope,'/recite/');assert.equal(data.start_url,'/recite/');assert.equal(data.display,'standalone');
+      assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors,[]);
+      await cdp.send('PWA.install',{manifestId:appId});installed=true;
+      await cdp.send('PWA.changeAppUserSettings',{manifestId:appId,displayMode:'standalone'});
+      const [app]=await Promise.all([context.waitForEvent('page'),cdp.send('PWA.launch',{manifestId:appId})]);
+      page=app;await page.waitForURL(appId);await page.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches);
+      const initialTheme=await page.locator('html').getAttribute('data-theme');
+      await page.locator('#theme').click();
+      const theme=await page.locator('html').getAttribute('data-theme');assert.notEqual(theme,initialTheme);
+      assert.equal(await page.locator('#appThemeColor').getAttribute('content'),theme==='dark'?'#262626':'#f6f6f6');
+      await page.locator('#newDoc').click();await page.locator('#title').fill('PWA 测试');
+      await page.locator('#source').fill('甲乙丙丁');
+      const titleBox=await page.locator('#title').boundingBox(),splitBox=await page.locator('#splitTrigger').boundingBox();
+      assert.ok(Math.abs(titleBox.width-splitBox.width)<2&&Math.abs(titleBox.height-splitBox.height)<2);
+      await page.locator('#splitTrigger').click();await page.locator('#splitDialog').waitFor();
+      assert.equal(await page.locator('#splitOptions button').count(),7);
+      await page.locator('#splitCancel').click();assert.equal(await page.locator('#split').inputValue(),'800');
+      await page.locator('#splitTrigger').click();
+      await page.locator('#splitOptions button').filter({hasText:'手动分段'}).click();
+      assert.equal(await page.locator('#split').inputValue(),'manual');
+      await page.locator('#source').evaluate(el=>el.setSelectionRange(2,2));
+      await page.locator('#insertBreak').click();
+      assert.equal(await page.locator('#source').inputValue(),'甲乙\n〔分节〕\n丙丁');
+      await page.locator('#start').click();await page.locator('#practice').waitFor();
+      assert.equal(await page.locator('#navChapterCount').textContent(),'· 1/2节');
+      await page.locator('#completionToggle').click();await page.reload();
+      assert.equal(await page.locator('#completionToggle').getAttribute('aria-pressed'),'true');
+      await page.locator('#completionToggle').click();assert.equal(await page.locator('#completionToggle').getAttribute('aria-pressed'),'false');
+      await page.locator('#back').click();await page.locator('#chapters').waitFor();
+      assert.equal(await page.locator('#chapterInfo').textContent(),'0/2 节完成');
+      assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
+      const blog=await context.newPage();await blog.goto(site);
+      await blog.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL===location.origin+'/sw.js');
+      assert.equal(await blog.locator('link[rel="manifest"]').getAttribute('href'),'/manifest.webmanifest');
+      assert.equal(failures.length,0,failures[0]?.message);
+      console.log('PASS '+(mobile?'mobile':'desktop')+' Recite PWA, isolated scope, theme, split chooser and completion');
+    }finally{
+      try{if(installed)await cdp.send('PWA.uninstall',{manifestId:appId});}finally{await context.close();}
+    }
+  }
 }finally{
   globalThis.fetch=nativeFetch;
   if(server)await new Promise(resolve=>server.close(resolve));
