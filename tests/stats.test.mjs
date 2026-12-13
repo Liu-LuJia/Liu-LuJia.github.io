@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture,origin} from './helpers/editor-fixture.mjs';
+import {route} from '../worker/index.mjs';
+
+const blog='https://liu-lujia.github.io';
+function setup(t){
+  const f=fixture();
+  t.after(()=>f.sql.close());
+  const upstream=async url=>{
+    assert.equal(url,blog+'/post-titles.json');
+    return Response.json({'/posts/sample/':'Sample'});
+  };
+  const get=(path,headers={Cookie:f.session})=>route(new Request(origin+path,{headers}),f.env,upstream);
+  const report=async(query='')=>(await get('/v2/editor/stats'+query)).json();
+  const visitor=crypto.randomUUID();
+  async function visit(data={},headers={}){
+    const req=new Request(origin+'/v2/visit',{method:'POST',headers:{Origin:blog,'User-Agent':'iPhone Mobile',...headers},
+      body:JSON.stringify({page:'/',source:'direct',visitor,event:crypto.randomUUID(),...data})});
+    Object.defineProperty(req,'cf',{value:{country:'SG'}});
+    return route(req,f.env,upstream);
+  }
+  return {...f,report,get,visit,visitor};
+}
+test('statistics are owner-only, no cross-site reads or fabricated history',async t=>{
+  const f=setup(t);
+  for(const path of ['/v2/stats','/v2/stats.js','/v2/editor/stats','/v2/editor/stats?summary=1']){
+    assert.equal((await f.get(path,{})).status,401);
+    assert.equal((await f.get(path,{Origin:blog,Cookie:f.session})).status,403);
+    const res=await f.get(path);
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('Cache-Control'),'no-store');
+    assert.equal(res.headers.get('Access-Control-Allow-Origin'),null);
+  }
+  const stats=await f.report();
+  assert.deepEqual(stats.total,{since:null,pv:0,uv:0});
+  assert.deepEqual(stats.points,[]);
+  for(const q of ['days=8','start=2025-02-30','start=2999-01-01','start=1999-01-01','end=not-a-date'])
+    assert.equal((await f.get('/v2/editor/stats?'+q)).status,400);
+});
+test('UTC+8 midnight, distinct browsers across days, dimensions, retention and cumulative UV',async t=>{
+  const f=setup(t);
+  const base=Date.parse('2026-01-01T15:59:59Z');
+  let stamp=base;
+  t.mock.method(Date,'now',()=>stamp);
+  f.sql.prepare('UPDATE author_session SET expires=?').run(Math.floor(stamp/1000)+400*86400);
+  await f.visit({page:'/posts/sample/',source:'github.com'});
+  stamp+=2000;
+  await f.visit({page:'/posts/sample/',source:'internal'});
+  await f.visit({visitor:crypto.randomUUID()},{'User-Agent':'Desktop'});
+  for(const n of [7,30,90]){
+    const data=await f.report('?days='+n);
+    assert.deepEqual(data.total,{since:'2026-01-01',pv:3,uv:2});
+    assert.deepEqual(data.current,{pv:2,uv:2});
+    assert.deepEqual(data.range,{pv:3,uv:2});
+    assert.deepEqual(data.points.map(p=>p.uv),[1,2]);
+    assert.deepEqual(data.posts,[{label:'/posts/sample/',pv:2,title:'Sample'}]);
+    assert.equal(data.device[0].label,'手机');
+    assert.equal(data.country[0].label,'SG');
+    assert.equal(data.source.length,3);
+  }
+  assert.deepEqual((await f.report('?start=2026-01-01&end=2026-01-01')).range,{pv:1,uv:1});
+  stamp+=366*86400000;
+  await f.visit();
+  const later=await f.report();
+  assert.equal(later.total.uv,2);assert.equal(later.total.pv,4);
+  assert.equal(later.points.length,7);assert.equal(later.points[0].pv,0);
+  assert.equal(f.sql.prepare('SELECT count(*) n FROM stats_days').get().n,1);
+  assert.equal(f.sql.prepare("SELECT count(*) n FROM stats_counts WHERE kind='post'").get().n,0);
+});
+test('replays, automation, invalid paths, author cookies and rate limiting',async t=>{
+  const f=setup(t);
+  assert.equal((await f.visit({},{Origin:'https://example.org'})).status,403);
+  for(const headers of [{Cookie:f.session},{'User-Agent':'Googlebot'},{'Sec-Purpose':'prefetch'}])await f.visit({},headers);
+  for(const page of ['/admin/','/posts/unknown/','/recite/','/search/?q=private','/auth/callback'])await f.visit({page});
+  assert.equal((await f.report()).total.pv,0);
+  const event=crypto.randomUUID();
+  await Promise.all([f.visit({event}),f.visit({event})]);
+  assert.equal((await f.report()).total.pv,1);
+  const ip='192.0.2.32';
+  for(let i=0;i<33;i++)await f.visit({},{'CF-Connecting-IP':ip});
+  assert.equal((await f.report('?summary=1')).pv,30);
+  for(const table of ['stats_counts','stats_gate','stats_days','stats_unique']){
+    const stored=JSON.stringify(f.sql.prepare('SELECT * FROM '+table).all());
+    for(const raw of [ip,event,f.visitor,'iPhone Mobile'])assert.ok(!stored.includes(raw));
+  }
+});

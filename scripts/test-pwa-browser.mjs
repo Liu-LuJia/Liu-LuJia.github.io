@@ -44,6 +44,7 @@ try{
   const key=await readFile(path.join(folder,'key.pem')),cert=await readFile(path.join(folder,'cert.pem'));
   const pin=createHash('sha256').update(createPublicKey(cert).export({type:'spki',format:'der'})).digest('base64');
   globalThis.fetch=async(url,init)=>{
+    if(url===site+'/post-titles.json')return new Response(await readFile(path.join(dist,'post-titles.json')));
     if(url===git+'/login/oauth/access_token')return Response.json({access_token:'test-only',scope:'read:user'});
     if(url==='https://api.github.com/user')return Response.json({id:191879330,login:'Liu-LuJia'});
     return current.upstream(url,init);
@@ -60,7 +61,15 @@ try{
       }
       if(url.origin===api){
         const chunks=[];for await(const chunk of req)chunks.push(chunk);
+        if(url.pathname==='/v2/visit'){
+          assert.equal(req.headers.origin,site);
+          assert.equal(req.headers.cookie,undefined);
+          assert.equal(req.headers.referer,undefined);
+          // Simulate a real browser in this isolated flow. Bot rejection is separately tested.
+          req.headers['user-agent']='Mozilla/5.0 Chrome/135';
+        }
         const response=await worker.fetch(new Request(url,{method:req.method,headers:req.headers,body:chunks.length?Buffer.concat(chunks):undefined}),current.env);
+        if(url.pathname==='/v2/visit')assert.equal(response.status,204);
         assert.equal(response.headers.get('Cache-Control'),'no-store');
         const headers=Object.fromEntries(response.headers);
         headers['set-cookie']=response.headers.getSetCookie();
@@ -97,14 +106,31 @@ try{
       page=app;
       await page.waitForURL(site+'/');
       await page.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches,null,{timeout:5000});
+      const visits=[];
+      page.on('request',request=>{
+        if(request.url()===api+'/v2/visit')visits.push(JSON.parse(request.postData()));
+      });
       const welcome=await page.locator('.welcome-panel').boundingBox(),posts=await page.locator('#home-posts').boundingBox();
       assert.ok(mobile?welcome.y+welcome.height<=posts.y+1:welcome.x>=posts.x+posts.width-1);
       const initialTheme=await page.locator('html').getAttribute('data-theme');
       await page.locator('#theme-toggle').click();
       const theme=await page.locator('html').getAttribute('data-theme');assert.notEqual(theme,initialTheme);
+      const savedArchive=page.waitForResponse(res=>res.url()===api+'/v2/visit' && JSON.parse(res.request().postData()).page==='/archive/',{timeout:6000});
       await page.locator('header nav a[href="/archive/"]').click();
       await page.locator('.archive-group').waitFor();
       await checkTabWheel(page);
+      assert.equal((await savedArchive).status(),204);
+      assert.equal(current.sql.prepare("SELECT count(*) n FROM stats_unique").get().n,1);
+      assert.deepEqual(visits.map(v=>v.page),['/archive/']);
+      assert.equal(visits[0].source,'internal');
+      await page.goBack();
+      await page.locator('#sort-posts[data-ready]').waitFor();
+      await page.goForward();
+      await page.locator('.archive-group').waitFor();
+      await page.waitForTimeout(100);
+      assert.deepEqual(visits.map(v=>v.page),['/archive/','/','/archive/']);
+      assert.equal(new Set(visits.map(v=>v.visitor)).size,1);
+      assert.equal(new Set(visits.map(v=>v.event)).size,3);
       const firstPost=page.locator('.archive-group li a').first();
       const searchTerm=await firstPost.count()?(await firstPost.textContent()).trim().slice(0,12):'Markdown';
       if(await firstPost.count()){
@@ -145,8 +171,13 @@ try{
       await page.locator('[data-toggle-search]').click();await page.locator('#header-search-input').fill(searchTerm);
       await page.waitForFunction(()=>/找到|没有/.test(document.querySelector('.search-status').textContent));
       await page.locator('[data-clear-search]').click();
+      const beforeReload=visits.length;
       homeVersion++;await page.reload();
+      await page.waitForTimeout(100);
+      assert.equal(visits.length,beforeReload+1);
+      assert.equal(visits.at(-1).page,'/');
       assert.equal(await page.locator('meta[name="test-version"]').getAttribute('content'),String(homeVersion));
+      const beforeLogin=visits.length;
       await page.locator('.site-header .brand').evaluate(link=>{for(let n=0;n<5;n++)link.click();});
       await page.waitForURL(site+'/admin/');await page.locator('#author-login button').click();
       await page.locator('#author-tools a').click();await page.locator('#new').click();
@@ -160,6 +191,7 @@ try{
       assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
       await page.getByRole('link',{name:'返回博客'}).click();await page.getByRole('link',{name:'文章管理'}).waitFor();
       assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
+      assert.equal(visits.length,beforeLogin,'author activity must not count');
       assert.equal(failures.length,0,failures[0]?.message);
       console.log('PASS '+(mobile?'mobile':'desktop')+' PWA installability, standalone media, fresh content, OAuth, draft, publish and return');
     }finally{
@@ -170,6 +202,7 @@ try{
 
   // Separate Recite install/launch and interactions: no real user data or blog changes.
   for(const mobile of [false,true]){
+    current=fixture();
     const context=await chromium.launchPersistentContext('',{headless:true,args,executablePath:process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':'/usr/bin/google-chrome'),
       viewport:mobile?{width:390,height:844}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile,colorScheme:mobile?'dark':'light'});
     let installed=false,cdp;
@@ -321,7 +354,7 @@ try{
       assert.equal(failures.length,0,failures[0]?.message);
       console.log('PASS '+(mobile?'mobile':'desktop')+' Recite PWA, isolated scope, theme, split chooser and completion');
     }finally{
-      try{if(installed)await cdp.send('PWA.uninstall',{manifestId:appId});}finally{await context.close();}
+      try{if(installed)await cdp.send('PWA.uninstall',{manifestId:appId});}finally{await context.close();current.sql.close();}
     }
   }
 }finally{

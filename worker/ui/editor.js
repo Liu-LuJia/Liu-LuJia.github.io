@@ -204,7 +204,18 @@ async function list(id,offset=0){
   more.hidden=next==null;more.onclick=()=>action(()=>list(id,next));
 }
 const manager=setupManager({el,api,action,notice,openDoc,library,trackDeployment});
+let lastStats=0;
+async function refreshStats(){
+  if(Date.now()-lastStats<30000)return;
+  lastStats=Date.now();
+  const target=el('visit-numbers');
+  try{
+    const {uv,pv}=await api('stats?summary=1');
+    target.textContent='今日访客 '+uv.toLocaleString('zh-CN')+'　浏览量 '+pv.toLocaleString('zh-CN');
+  }catch{target.textContent='今日统计暂不可用';}
+}
 async function library(){
+  void refreshStats();
   manager.reset();
   el('manage-tools').hidden=!configured;
   clearTimeout(saveTimer);doc=null;stored=published=null;conflicted=false;

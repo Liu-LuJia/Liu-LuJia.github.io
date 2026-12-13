@@ -68,6 +68,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss/">RSS</a><a href={site.github}>GitHub</a></div></footer>}
     <script>
       import "../admin/client";
+      import "../lib/visits";
       import "../lib/public-navigation";
       import "../lib/navigation-intent";
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {

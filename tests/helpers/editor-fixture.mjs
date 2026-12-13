@@ -11,13 +11,14 @@ export function fixture(){
   let pendingTree;
   const sql=new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../../worker/schema.sql',import.meta.url),'utf8'));
+  sql.exec(readFileSync(new URL('../../worker/stats-schema.sql',import.meta.url),'utf8'));
   const AUTH_DB={batch(statements){
     sql.exec('BEGIN');
-    try{const results=statements.map(s=>s.run());sql.exec('COMMIT');return results;}
+    try{const results=statements.map(s=>s.read?s.all():s.run());sql.exec('COMMIT');return results;}
     catch(error){sql.exec('ROLLBACK');throw error;}
   },prepare(query){return {bind(...args){
     const statement=sql.prepare(query);
-    return {first:()=>statement.get(...args),run:()=>statement.run(...args),all:()=>({results:statement.all(...args)})};
+    return {read:/^SELECT /i.test(query),first:()=>statement.get(...args),run:()=>statement.run(...args),all:()=>({results:statement.all(...args)})};
   }};}};
   sql.exec(readFileSync(new URL('../../worker/media-schema.sql',import.meta.url),'utf8'));
   const objects=new Map(),publishedMedia={};

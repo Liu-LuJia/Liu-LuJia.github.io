@@ -39,9 +39,14 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   });
   t.after(()=>mf.dispose());
   const db=await mf.getD1Database('AUTH_DB');
-  const schema=(await Promise.all(['schema.sql','media-schema.sql'].map(name=>readFile(new URL('../'+name,import.meta.url),'utf8')))).join('\n');
+  const schema=(await Promise.all(['schema.sql','media-schema.sql','stats-schema.sql'].map(name=>readFile(new URL('../'+name,import.meta.url),'utf8')))).join('\n');
   for(const statement of schema.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
   const send=(path,init={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...init});
+  const visitor=crypto.randomUUID(),event=crypto.randomUUID();
+  const visit=()=>send('/v2/visit',{method:'POST',headers:{Origin:blog,'User-Agent':'Test Mobile'},
+    body:JSON.stringify({page:'/',source:'direct',visitor,event})});
+  assert.equal((await send('/v2/editor/stats')).status,401);
+  assert.deepEqual((await Promise.all([visit(),visit()])).map(r=>r.status),[204,204]);
   const start=await send('/v2/login',{method:'POST',headers:{Origin:blog},body:new URLSearchParams({display:crypto.randomUUID()})});
   assert.equal(start.status,303);
   const state=new URL(start.headers.get('location')).searchParams.get('state');
@@ -55,6 +60,10 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   assert.equal(success.headers.get('Location'),blog+'/admin/');
   const session={Cookie:success.headers.getSetCookie().find(c=>c.startsWith('__Host-blog-session=')).split(';')[0]};
   assert.equal((await send('/v2/session',{headers:session})).status,200);
+  const stats=await (await send('/v2/editor/stats?days=30',{headers:session})).json();
+  assert.deepEqual(stats.range,{uv:1,pv:1});
+  assert.equal(stats.points.length,1);
+  assert.equal((await send('/v2/stats',{headers:session})).status,200);
   const manager=await send('/v2/author',{headers:session});
   assert.match(await manager.text(),/Markdown 正文/);
   const {csrf}=await (await send('/v2/editor/capabilities',{headers:session})).json();
