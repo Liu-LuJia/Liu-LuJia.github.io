@@ -12,7 +12,7 @@ test('owner-only private drafts, CSRF, path confinement, optimistic save and dis
   const data={fields:article,revision:0,baseSha:null};
   for(const path of ['drafts','document/note','posts'])assert.equal((await f.send(path,undefined,{Cookie:''})).status,401);
   assert.equal((await f.send('save/note',data)).status,403);
-  assert.equal((await f.send('save/note',data,{Origin:'https://liu-lujia.github.io'})).status,403);
+  assert.equal((await f.send('save/note',data,{Origin:'https://liulujia.com'})).status,403);
   for(const id of ['file.md','a%2fb','%2e%2e%2fconfig','One','%5c','--'])assert.equal((await f.write('save/'+id,data)).status,400);
   const pair=await Promise.all([f.write('save/note',data),f.write('save/note',data)]);
   assert.deepEqual(pair.map(r=>r.status).sort(),[200,409]);

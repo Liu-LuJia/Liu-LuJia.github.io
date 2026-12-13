@@ -30,7 +30,7 @@ try {
     const file = `src/content/blog/${marker}.md`;
     const content = `---\ntitle: '${marker}'\ndescription: '${marker}'\ndate: ${state === 'future' ? '2999-01-01' : '2020-01-01'}\ncategory: '${marker}'\ntags: ['${marker}']\ndraft: ${state === 'draft'}\n---\n\n## Formula\n\n$E=mc^2$\n\n\`\`\`python\nprint("${marker}")\n\`\`\`\n`;
     const longBody=state==='public' ? ('这是一段用于验证长文静态发布的中文正文。'.repeat(50)+'\n\n').repeat(80)+'长文末段校验' : '';
-    await writeFile(file, content+'\n![photo](https://blog-api.liulujia.workers.dev/media/'+media.get(state)+')\n\n'+longBody, { flag: 'wx' }); created.push(file);
+    await writeFile(file, content+'\n![photo](https://api.liulujia.com/media/'+media.get(state)+')\n\n'+longBody, { flag: 'wx' }); created.push(file);
   }
   build();
   const output = await outputText('dist');
@@ -39,8 +39,8 @@ try {
   assert.ok(!output.includes(`${token}-future`), 'Future post leaked into static output');
   const rss=await readFile('dist/rss.xml','utf8');
   for(const expected of ['content:encoded','长文末段校验','language-math','E=mc^2','language-python',
-    'https://blog-api.liulujia.workers.dev/media/'+media.get('public'),
-    'https://liu-lujia.github.io/posts/'+token+'-public/'])assert.ok(rss.includes(expected),expected);
+    'https://api.liulujia.com/media/'+media.get('public'),
+    'https://liulujia.com/posts/'+token+'-public/'])assert.ok(rss.includes(expected),expected);
   const html = await readFile(`dist/posts/${token}-public/index.html`, 'utf8');
   const index=JSON.parse(await readFile('dist/media-index.json','utf8'));
   assert.deepEqual(index.references[media.get('public')],['/posts/'+token+'-public/']);

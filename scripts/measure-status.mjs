@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import {setTimeout as delay} from 'node:timers/promises';
 
-const site='https://liu-lujia.github.io/';
+const site='https://liulujia.com/';
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':'/usr/bin/google-chrome')});
 try {
   const ctx=await browser.newContext();

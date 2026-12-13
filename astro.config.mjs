@@ -4,9 +4,10 @@ import sitemap from '@astrojs/sitemap';
 import remarkMath from 'remark-math';
 import {markdownBreaks} from './worker/markdown-breaks.mjs';
 import rehypeKatex from 'rehype-katex';
+import {mediaLinks} from './src/lib/media-links.mjs';
 
 export default defineConfig({
-  site: 'https://liu-lujia.github.io',
+  site: 'https://liulujia.com',
   output: 'static',
   trailingSlash: 'always',
   prefetch: false,
@@ -18,7 +19,7 @@ export default defineConfig({
         const hasMath = node => node.type === 'math' || node.type === 'inlineMath' || (node.type === 'code' && node.lang === 'math') || !!node.children?.some(hasMath);
         file.data.astro.frontmatter.hasMath = hasMath(tree);
       }],
-      rehypePlugins: [[rehypeKatex, { strict: 'warn', trust: false }]],
+      rehypePlugins: [mediaLinks,[rehypeKatex, { strict: 'warn', trust: false }]],
     }),
     shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, wrap: false },
   },

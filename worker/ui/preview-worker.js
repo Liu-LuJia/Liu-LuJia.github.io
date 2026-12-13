@@ -9,7 +9,7 @@ import serialize from 'rehype-stringify';
 
 import {privatePreview} from '../media-shared.mjs';
 
-const blog='https://liu-lujia.github.io';
+const blog='https://liulujia.com';
 function safeUrls() {
   return tree=>{
     function visit(node) {

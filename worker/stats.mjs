@@ -10,12 +10,11 @@ const article=/^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/;
 const bot=/bot|spider|crawler|headless|slurp|wget|curl|python-|lighthouse|preview|facebookexternalhit|monitor|httpclient|go-http-client/i;
 const jsonHeaders={Accept:'application/json'};
 const catalogs=new WeakMap();
-const catalogUrl='https://liu-lujia.github.io/post-titles.json';
 const validCatalog=data=>data && typeof data==='object' && !Array.isArray(data) &&
   Object.entries(data).every(([path,title])=>article.test(path)&&typeof title==='string');
 // Store only validated public metadata. Never share a request's I/O promises
 // across Workers invocations. L2 is optional (e.g. in local tests).
-const cacheKey='https://blog-api.liulujia.workers.dev/__cache/verified-posts-v1';
+const cacheKey='https://api.liulujia.com/__cache/verified-posts-v1';
 async function titles(env,upstream,now){
   let cache=catalogs.get(env);
   if(!cache && globalThis.caches?.default){
@@ -33,7 +32,7 @@ async function titles(env,upstream,now){
   let stage='fetch',status;
   try{
     // workerd accepts manual/follow only. Reject redirects before parsing.
-    const response=await upstream(catalogUrl,{
+    const response=await upstream(env.BLOG_URL.replace(/\/$/,'')+'/post-titles.json',{
       headers:jsonHeaders,redirect:'manual',signal:controller.signal
     });
     status=response.status;

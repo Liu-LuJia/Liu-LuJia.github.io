@@ -1,4 +1,4 @@
-import {fileLimit,formats,keyPattern,publicPrefix} from './media-shared.mjs';
+import {fileLimit,formats,keyPattern,publicPrefixes} from './media-shared.mjs';
 import {EditorError} from './editor.mjs';
 
 function fail(status,reason){throw new EditorError(status,reason);}
@@ -6,7 +6,7 @@ const cache=new WeakMap();
 async function publicIndex(env,upstream,fresh=false){
   const hit=cache.get(env);
   if(!fresh && hit && hit.until>Date.now())return hit.refs;
-  const response=await upstream('https://liu-lujia.github.io/media-index.json',{
+  const response=await upstream(env.BLOG_URL.replace(/\/$/,'')+'/media-index.json',{
     cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)
   });
   if(!response.ok)fail(503,'media_index');
@@ -92,13 +92,13 @@ export async function authorMedia({path,request,env,owner,upstream}){
   const item=await db.prepare('SELECT id FROM author_media WHERE id=? AND removed=0').bind(id).first();
   if(!item)fail(404,'not_found');
   const index=await publicIndex(env,upstream,true);
-  const url=publicPrefix+id;
-  const {results}=await db.prepare('SELECT slug FROM article_draft WHERE owner=? AND instr(data,?)>0 ORDER BY slug').bind(owner,url).all();
+  const urls=publicPrefixes.map(prefix=>prefix+id);
+  const {results}=await db.prepare('SELECT slug FROM article_draft WHERE owner=? AND (instr(data,?)>0 OR instr(data,?)>0) ORDER BY slug').bind(owner,...urls).all();
   const refs={published:index[id] || [],drafts:results.map(r=>r.slug)};
   if(method==='GET')return refs;
   if(refs.published.length || refs.drafts.length)fail(409,'media_used');
   // Keep private bytes recoverable: an in-flight Pages build or another tab can still introduce a reference.
-  const changed=await db.prepare('UPDATE author_media SET removed=1 WHERE id=? AND removed=0 AND NOT EXISTS (SELECT 1 FROM article_draft WHERE owner=? AND instr(data,?)>0) RETURNING id').bind(id,owner,url).first();
+  const changed=await db.prepare('UPDATE author_media SET removed=1 WHERE id=? AND removed=0 AND NOT EXISTS (SELECT 1 FROM article_draft WHERE owner=? AND (instr(data,?)>0 OR instr(data,?)>0)) RETURNING id').bind(id,owner,...urls).first();
   if(!changed)fail(409,'media_used');
   return {removed:true};
 }

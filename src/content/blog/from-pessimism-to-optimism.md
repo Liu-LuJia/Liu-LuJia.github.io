@@ -408,4 +408,4 @@ Well，是什么让你觉得你可以判断未来呢？是人对“事情到底�
 多读、快读吧。
 
 ---
-![image.png](https://blog-api.liulujia.workers.dev/media/0307385f-21bc-4ce1-bddd-e45b71f54263.png)
+![image.png](https://api.liulujia.com/media/0307385f-21bc-4ce1-bddd-e45b71f54263.png)

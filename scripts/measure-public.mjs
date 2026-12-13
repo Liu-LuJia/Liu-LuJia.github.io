@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 
-const site = 'https://liu-lujia.github.io/';
+const site = 'https://liulujia.com/';
 const exe = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/usr/bin/google-chrome');
 const median = a => Math.round([...a].sort((a,b)=>a-b)[Math.floor(a.length/2)]);
 for (const mobile of [false,true]) {

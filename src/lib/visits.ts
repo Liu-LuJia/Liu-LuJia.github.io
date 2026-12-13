@@ -45,7 +45,7 @@ const results:Record<string,string>={
   article:'已写入文章和全站统计',page:'已写入全站统计',pending:'已写入全站，文章待核对'
 };
 async function send(body:string,note:HTMLElement|null){
-  const endpoint='https://blog-api.liulujia.workers.dev/v2/visit'+(note?'?check=1':'');
+  const endpoint='https://api.liulujia.com/v2/visit'+(note?'?check=1':'');
   const start=Date.now();
   for(let attempt=0;attempt<2;attempt++){
     if(attempt){

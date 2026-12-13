@@ -3,9 +3,9 @@ import { editorAPI, EditorError } from './editor.mjs';
 
 import {publicMedia,authorMedia} from './media.mjs';
 
-const BLOG = 'https://liu-lujia.github.io';
-const API = 'https://blog-api.liulujia.workers.dev';
-const CALLBACK = API + '/auth/callback';
+const BLOG = 'https://liulujia.com';
+const oldBlog='https://liu-lujia.github.io';
+const oldAPI='https://blog-api.liulujia.workers.dev';
 const authorManifest={
   id:'/v2/author',name:'Lujia 管理',short_name:'Lujia 管理',lang:'zh-CN',
   start_url:'/v2/author',scope:'/v2/',display:'standalone',
@@ -39,7 +39,7 @@ function reply(body,status=200,headers={}) {
   return new Response(body,{status,headers:{
     'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
     'X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow',
-    'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://liu-lujia.github.io",
+    'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://liulujia.com",
     ...headers
   }});
 }
@@ -65,11 +65,15 @@ async function ownerSession(request,db,now,renew) {
 
 export async function route(request,env,upstream=(url, init) => globalThis.fetch(url, init),assets={}) {
   const url = new URL(request.url);
+  // Explicitly trusted transition hosts. Each private request must remain same-origin.
+  const API=url.origin;
+  const BLOG=env.BLOG_URL?.replace(/\/$/,'');
+  const CALLBACK=API+'/auth/callback';
   const path = url.pathname;
   const origin = request.headers.get('Origin');
   const now = Math.floor(Date.now()/1000);
   const db = env.AUTH_DB;
-  if (url.origin !== API || env.BLOG_URL?.replace(/\/$/,'') !== BLOG || env.GITHUB_OWNER?.toLowerCase() !== OWNER.toLowerCase() ||
+  if (![oldAPI,'https://api.liulujia.com'].includes(API) || ![oldBlog,'https://liulujia.com'].includes(BLOG) || env.GITHUB_OWNER?.toLowerCase() !== OWNER.toLowerCase() ||
       !db || !env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return json({error:'configuration'},503);
 
   if(request.method==='GET' && path==='/v2/manifest.webmanifest'){
@@ -129,7 +133,7 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     return response;
   }
   if (path === '/auth/callback' && request.method === 'GET') {
-    return callback(request, env, upstream, now);
+    return callback(request, env, upstream, now, BLOG, CALLBACK);
   }
   const editor = path.startsWith('/v2/editor/');
   if (!editor && !['/v2/stats','/v2/stats.js','/v2/author','/v2/session','/v2/logout','/v2/author.js','/v2/author.css','/v2/preview-worker.js'].includes(path)) return json({error:'not_found'},404);
@@ -169,7 +173,8 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (path==='/v2/author.js') return reply(assets.js,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/preview-worker.js') return reply(assets.preview,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/author.css') return reply(assets.css,200,{'Content-Type':'text/css;charset=utf-8'});
-  return reply(path==='/v2/stats'?assets.statsHtml:assets.html,200,{'Content-Type':'text/html;charset=utf-8',
+  const markup=path==='/v2/stats'?assets.statsHtml:assets.html;
+  return reply(markup?.replaceAll('https://liulujia.com/',BLOG+'/'),200,{'Content-Type':'text/html;charset=utf-8',
     'Content-Security-Policy':"default-src 'none'; manifest-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
 }
 // Log only labels chosen by this module, a fresh diagnostic ID and numeric HTTP status.
@@ -203,7 +208,7 @@ async function githubJson(upstream, url, init) {
   }
 }
 
-async function callback(request, env, upstream, now) {
+async function callback(request, env, upstream, now, BLOG, CALLBACK) {
   const id = crypto.randomUUID();
   let stage = 'validate';
   function enter(next) {

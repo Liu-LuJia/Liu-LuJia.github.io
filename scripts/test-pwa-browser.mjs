@@ -30,7 +30,7 @@ async function checkTabWheel(page) {
   assert.deepEqual(result,{steps:[[0,false],[50,true],[50,false],[50,false],[0,true]],edge:false});
 }
 
-const site='https://liu-lujia.github.io', git='https://github.com';
+const site='https://liulujia.com', git='https://github.com';
 const hosts=[site,api,git].map(u=>new URL(u).hostname);
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.json':'application/json'};
 const folder=await mkdtemp(path.join(tmpdir(),'lujia-pwa-'));

@@ -4,7 +4,7 @@ import { createHash,generateKeyPairSync,verify,randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import {route} from '../../worker/index.mjs';
 
-export const origin='https://blog-api.liulujia.workers.dev';
+export const origin='https://api.liulujia.com';
 export const article={title:'测试文章',description:'摘要',category:'随笔',tags:['数学'],body:'## 公式\n\n$x^2$\n',date:'2020-01-01'};
 export function fixture(){
   const blobs=new Map(),commits=[];
@@ -27,7 +27,7 @@ export function fixture(){
   const session='__Host-blog-session='+sid;
   sql.prepare('INSERT INTO author_session VALUES(?,?,?,?)').run(createHash('sha256').update(sid).digest('base64url'),191879330,crypto.randomUUID(),Math.ceil(Date.now()/1000)+3600);
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
-  const env={AUTH_DB,MEDIA_BUCKET,BLOG_URL:'https://liu-lujia.github.io',GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'fixture',GITHUB_CLIENT_SECRET:'fixture',
+  const env={AUTH_DB,MEDIA_BUCKET,BLOG_URL:'https://liulujia.com',GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'fixture',GITHUB_CLIENT_SECRET:'fixture',
     GH_APP_ID:'123',GH_INSTALLATION_ID:'456',GH_PRIVATE_KEY:privateKey.export({type:'pkcs1',format:'pem'})};
   const files=new Map(),writes=[];
   const put=(id,text)=>files.set(id,{type:'file',name:id+'.md',encoding:'base64',size:Buffer.byteLength(text),
@@ -36,7 +36,7 @@ export function fixture(){
   put('@welcome','---\ntitle: 欢迎来访\n---\n欢迎阅读。');
   async function upstream(url,init){
     assert.equal(init.redirect,'manual');
-    if(url==='https://liu-lujia.github.io/media-index.json')return Response.json({version:1,references:publishedMedia});
+    if(url==='https://liulujia.com/media-index.json')return Response.json({version:1,references:publishedMedia});
     if(url.startsWith('https://api.github.com/repos/Liu-LuJia/Liu-LuJia.github.io/actions/workflows/deploy.yml/runs?')){
       return Response.json({workflow_runs:[{head_sha:'a'.repeat(40),status:'completed',conclusion:'success'}]});
     }

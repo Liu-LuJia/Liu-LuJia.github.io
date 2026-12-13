@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fixture,origin} from './helpers/editor-fixture.mjs';
 import {route} from '../worker/index.mjs';
 
-const blog='https://liu-lujia.github.io';
+const blog='https://liulujia.com';
 function setup(t,catalog){
   const f=fixture();
   t.after(()=>f.sql.close());
