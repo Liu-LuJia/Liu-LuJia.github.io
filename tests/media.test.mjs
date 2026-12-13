@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture,origin,article} from './helpers/editor-fixture.mjs';
 import {route} from '../worker/index.mjs';
-import {fileLimit,publicPrefix} from '../worker/media-shared.mjs';
+import {fileLimit,publicPrefix,publicPrefixes,privatePreview} from '../worker/media-shared.mjs';
+import {feedContent} from '../src/lib/feed-content.mjs';
 
 test('private media, confirmed publication, reference checks and safe removal',async t=>{
   const f=fixture();t.after(()=>f.sql.close());
@@ -36,10 +37,16 @@ test('private media, confirmed publication, reference checks and safe removal',a
   assert.deepEqual(Buffer.from(await file.arrayBuffer()),data);
   const save=await f.send('save/other',{revision:0,baseSha:null,fields:{...article,body:publicPrefix+key}},{'X-Blog-CSRF':csrf});
   assert.ok(save.ok);
+  // Old private drafts retain their URLs and must still protect attachments.
+  await f.send('save/legacy',{revision:0,baseSha:null,fields:{...article,body:publicPrefixes[1]+key}},{'X-Blog-CSRF':csrf});
+  for(const prefix of publicPrefixes){
+    assert.equal(privatePreview(prefix+key),'/v2/editor/media/file/'+key);
+    assert.ok(feedContent('![photo]('+prefix+key+')','https://liulujia.com/posts/sample/').includes(publicPrefix+key));
+  }
   const remove=()=>f.send('media/remove/'+key,{},{'X-Blog-CSRF':csrf});
   assert.equal((await remove()).status,409);
   f.publishedMedia[key]=['/posts/shared/'];
-  assert.deepEqual(await (await f.send('media/references/'+key)).json(),{published:['/posts/shared/'],drafts:['other']});
+  assert.deepEqual(await (await f.send('media/references/'+key)).json(),{published:['/posts/shared/'],drafts:['legacy','other']});
   assert.equal((await call('/media/'+key)).status,200);
   f.sql.exec('DELETE FROM article_draft');
   assert.equal((await remove()).status,409);

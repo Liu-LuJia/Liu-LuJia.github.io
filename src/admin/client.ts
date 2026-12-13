@@ -1,6 +1,6 @@
 export {};
 
-const api = 'https://blog-api.liulujia.workers.dev';
+const api = 'https://api.liulujia.com';
 const key = 'blog-author-display-v2';
 const login = document.querySelector<HTMLFormElement>('#author-login');
 const notice = document.querySelector<HTMLElement>('#author-notice');

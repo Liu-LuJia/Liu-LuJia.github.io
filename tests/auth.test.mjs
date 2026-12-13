@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { route } from '../worker/index.mjs';
 
-const api='https://blog-api.liulujia.workers.dev', blog='https://liu-lujia.github.io';
+const api='https://api.liulujia.com', blog='https://liulujia.com';
 function setup(intercept) {
   const sql=new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8'));

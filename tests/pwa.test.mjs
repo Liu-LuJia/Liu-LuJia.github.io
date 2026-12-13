@@ -23,7 +23,7 @@ test('all public layouts expose the install manifest and matching PNG icon sizes
 });
 
 test('service worker requests fresh documents and never handles cross-origin or mutation requests',async()=>{
-  const site='https://liu-lujia.github.io', handlers=new Map(),calls=[];
+  const site='https://liulujia.com', handlers=new Map(),calls=[];
   vm.runInNewContext(await readFile('dist/sw.js','utf8'),{
     URL,self:{location:new URL(site),addEventListener:(name,fn)=>handlers.set(name,fn)},
     fetch:(request,init)=>{calls.push([request.url,init.cache]);return Promise.resolve('online');}
@@ -37,7 +37,7 @@ test('service worker requests fresh documents and never handles cross-origin or 
     assert.ok(dispatch(site+path,'GET',path.endsWith('.json')?'cors':'navigate'));
   }
   for(const path of ['/auth/callback','/v2/author','/v2/editor/drafts','/v2/session','/v2/display','/v2/editor/publish/example']){
-    for(const method of ['GET','POST'])assert.equal(dispatch('https://blog-api.liulujia.workers.dev'+path,method,'navigate'),false);
+    for(const method of ['GET','POST'])assert.equal(dispatch('https://api.liulujia.com'+path,method,'navigate'),false);
   }
   assert.equal(dispatch(site+'/admin/','POST','navigate'),false);
   assert.equal(dispatch('https://github.com/login/oauth/authorize','GET','navigate'),false);

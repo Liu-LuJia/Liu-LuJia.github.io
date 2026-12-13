@@ -1,4 +1,4 @@
-import {fileLimit,formats,publicPrefix} from '../media-shared.mjs';
+import {fileLimit,formats,publicPrefix,publicPrefixes} from '../media-shared.mjs';
 
 import {transferReader} from './media-transfer.js';
 
@@ -149,7 +149,7 @@ export function setupMedia({el,api,upload,action,history,edited}){
       row.append(button('插入',()=>{insert(item);library.close();message('已插入 '+item.name);}));
       const refs=()=>api('media/references/'+item.id);
       function describe(result){
-        return [...result.published.map(p=>'已上线 '+p),...result.drafts.map(s=>'草稿 '+s),...(input.value.includes(publicPrefix+item.id)?['当前正文']:[])].join('、');
+        return [...result.published.map(p=>'已上线 '+p),...result.drafts.map(s=>'草稿 '+s),...(publicPrefixes.some(prefix=>input.value.includes(prefix+item.id))?['当前正文']:[])].join('、');
       }
       row.append(button('引用',async()=>message(describe(await refs()) || '未发现引用。')));
       row.append(button('删除',async()=>{

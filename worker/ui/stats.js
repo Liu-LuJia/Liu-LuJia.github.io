@@ -71,7 +71,7 @@ function rank(key,list){
   for(const item of list){
     const li=document.createElement('li');
     const text=document.createElement(key==='posts'?'a':'span');
-    if(key==='posts')text.href='https://liu-lujia.github.io'+item.label;
+    if(key==='posts')text.href='https://liulujia.com'+item.label;
     let name=item.title||item.label;
     if(key==='country'&&name!=='未知'){
       try{name=new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(name)||name;}catch{}

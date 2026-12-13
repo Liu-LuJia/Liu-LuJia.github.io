@@ -7,8 +7,8 @@ import { Miniflare, Log, LogLevel } from 'miniflare';
 // Exercise the exported Worker, its actual fetch implementation and the local D1 binding.
 // External responses are stubbed. No account, network credentials or production database are used.
 test('workerd callback consumes one attempt and issues one revocable author session',async t => {
-  const origin='https://blog-api.liulujia.workers.dev';
-  const blog='https://liu-lujia.github.io';
+  const origin='https://api.liulujia.com';
+  const blog='https://liulujia.com';
   let exchanges=0, identities=0;
   const references={};
   const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});

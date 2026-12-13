@@ -5,6 +5,7 @@ import math from 'remark-math';
 import toHtml from 'remark-rehype';
 import serialize from 'rehype-stringify';
 import { markdownBreaks } from '../../worker/markdown-breaks.mjs';
+import {mediaLinks} from './media-links.mjs';
 
 function feedLinks(){
   return (tree,file)=>{
@@ -26,7 +27,7 @@ function feedLinks(){
   };
 }
 const renderer=unified().use(parse).use(gfm).use(math).use(markdownBreaks)
-  .use(toHtml).use(feedLinks).use(serialize);
+  .use(toHtml).use(feedLinks).use(mediaLinks).use(serialize);
 export function feedContent(body,article){
   return String(renderer.processSync({value:body,data:{article}}));
 }

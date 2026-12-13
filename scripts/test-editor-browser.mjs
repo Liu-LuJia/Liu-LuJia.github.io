@@ -53,7 +53,7 @@ try {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.locator('#switch').click();await page.evaluate(()=>localStorage.removeItem('editor-theme'));
       await page.locator('header a[href="/v2/author"]').click();
-      assert.equal(await page.getByRole('link',{name:'返回博客'}).getAttribute('href'),'https://liu-lujia.github.io/');
+      assert.equal(await page.getByRole('link',{name:'返回博客'}).getAttribute('href'),'https://liulujia.com/');
       const theme=()=>page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme);
       assert.equal(await theme(),mobile?'dark':'light');
       await page.locator('#theme').click();await page.reload();

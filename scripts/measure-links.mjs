@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core';
-const site='https://liu-lujia.github.io/';
+const site='https://liulujia.com/';
 const exe=process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':'/usr/bin/google-chrome');
 const standalone=process.env.PERF_PWA==='1';
  for(const mobile of [false,true]){
