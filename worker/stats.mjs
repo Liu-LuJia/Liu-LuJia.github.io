@@ -13,15 +13,28 @@ const catalogs=new WeakMap();
 async function titles(env,upstream,now){
   const cache=catalogs.get(env);
   if(cache && cache.until>now)return cache.data;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),4000);
+  let stage='fetch',status;
   try{
+    // workerd accepts manual/follow only. Reject redirects before parsing.
     const response=await upstream('https://liu-lujia.github.io/post-titles.json',{
-      headers:jsonHeaders,redirect:'error',signal:AbortSignal.timeout(4000)
+      headers:jsonHeaders,redirect:'manual',signal:controller.signal
     });
+    status=response.status;
+    stage=status>=300&&status<400?'redirect':'http';
     if(!response.ok)throw Error('catalog');
+    stage='parse';
     const data=await response.json();
+    stage='format';
+    if(!data||typeof data!=='object'||Array.isArray(data)||
+      Object.values(data).some(title=>typeof title!=='string'))throw Error('catalog');
     catalogs.set(env,{until:now+120,data});
     return data;
-  }catch{return {};}
+  }catch{
+    console.warn({event:'stats_catalog_failed',stage:controller.signal.aborted?'timeout':stage,status});
+    return null;
+  }finally{clearTimeout(timer);}
 }
 
 // A cheap, per-isolate guard against clients that keep changing their ID.
@@ -52,7 +65,11 @@ export async function recordVisit({request,env,now,upstream,shortBody,uuid,diges
     typeof visitor!=='string'||typeof event!=='string'||!uuid.test(visitor)||!uuid.test(event))return;
   const isArticle=article.test(page);
   if(!isArticle&&!/^\/(?:(?:about|archive|tags|search|rss)\/)?$/.test(page))return;
-  if(isArticle && !Object.hasOwn(await titles(env,upstream,now),page))return;
+  if(isArticle){
+    const catalog=await titles(env,upstream,now);
+    if(!catalog)throw Error('catalog_unavailable');
+    if(!Object.hasOwn(catalog,page))return;
+  }
   const device=/ipad|tablet|android(?!.*mobile)/i.test(ua)?'平板':/mobile|iphone|ipod/i.test(ua)?'手机':'电脑';
   const code=request.cf?.country;
   const country=/^[A-Z]{2}$/.test(code??'')&&code!=='XX'?code:'未知';
@@ -108,7 +125,7 @@ export async function report({env,upstream,now,url,json}){
   const [posts,source,device,country]=ranks.map(r=>r.results);
   if(posts.length){
     const catalog=await titles(env,upstream,now);
-    for(const row of posts)row.title=catalog[row.label]||row.label;
+    for(const row of posts)row.title=catalog?.[row.label]||row.label;
   }
   return json({today,floor,start,end,current:current.results[0],total,
     range:{uv:range.results[0].uv,pv:points.reduce((sum,p)=>sum+p.pv,0)},points,posts,source,device,country});
