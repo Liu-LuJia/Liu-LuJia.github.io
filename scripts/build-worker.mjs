@@ -14,7 +14,12 @@ const [js, preview]=await Promise.all(['editor','preview-worker'].map(name=>bund
 const [html,css]=await Promise.all(['html','css'].map(ext=>readFile('worker/ui/editor.'+ext,'utf8')));
 const statsHtml=await readFile('worker/ui/stats.html','utf8');
 const statsJs=await bundle('worker/ui/stats.js','iife');
-const assets=JSON.stringify({js,preview,html,css,statsHtml,statsJs});
+// Installation requests may arrive without the author cookie. Only bundle public icons.
+const icons={};
+for(const name of ['lujia-192.png','lujia-512.png','lujia-maskable-512.png','apple-touch-icon.png']){
+  icons['/v2/icons/'+name]=(await readFile('public/icons/'+name)).toString('base64');
+}
+const assets=JSON.stringify({js,preview,html,css,statsHtml,statsJs,icons});
 const entry='virtual:complete-worker';
 const plugin={name:'embedded-editor',resolveId(id){if(id===entry)return '\0'+entry;},
   load(id){if(id==='\0'+entry)return 'import {createWorker} from '+JSON.stringify(resolve('worker/index.mjs').replaceAll('\\','/'))+';export default createWorker('+assets+');';}};

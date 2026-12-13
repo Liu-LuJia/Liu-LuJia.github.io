@@ -37,6 +37,40 @@ const folder=await mkdtemp(path.join(tmpdir(),'lujia-pwa-'));
 const dist=path.resolve('dist');
 let server,current,homeVersion=0;
 const nativeFetch=globalThis.fetch;
+async function checkAuthorApp(context){
+  const start=api+'/v2/author';
+  const tab=await context.newPage();
+  const cdp=await context.newCDPSession(tab);
+  let installed=false;
+  try{
+    await tab.goto(start);
+    const manifest=await cdp.send('Page.getAppManifest');
+    assert.deepEqual(manifest.errors,[]);
+    const data=JSON.parse(manifest.data);
+    assert.deepEqual([data.id,data.start_url,data.scope,data.display],['/v2/author','/v2/author','/v2/','standalone']);
+    assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors,[]);
+    await cdp.send('PWA.install',{manifestId:start});
+    installed=true;
+    await cdp.send('PWA.changeAppUserSettings',{manifestId:start,displayMode:'standalone'});
+    const [app]=await Promise.all([context.waitForEvent('page'),cdp.send('PWA.launch',{manifestId:start})]);
+    await app.waitForURL(start);
+    await app.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches);
+    await app.locator('#visit-summary').click();
+    await app.waitForURL(api+'/v2/stats');
+    await app.locator('#posts-rank a').first().waitFor({timeout:5000});
+    assert.ok(await app.evaluate(()=>matchMedia('(display-mode: standalone)').matches));
+    await app.locator('header a[href="/v2/author"]').click();
+    await app.locator('#new').click();
+    await app.locator('#body').waitFor();
+    assert.ok(await app.evaluate(()=>matchMedia('(display-mode: standalone)').matches));
+    assert.deepEqual(await app.evaluate(()=>caches.keys()),[]);
+    await app.close();
+    console.log('PASS standalone author install, launch, ranked articles, return and editor');
+  }finally{
+    if(installed)await cdp.send('PWA.uninstall',{manifestId:start});
+    await tab.close();
+  }
+}
 try{
   // All three browser origins resolve to this temporary HTTPS server. No real login or repository writes.
   await writeFile(path.join(folder,'test.cnf'),'[req]\ndistinguished_name=dn\n[dn]\n');
@@ -134,8 +168,12 @@ try{
       const firstPost=page.locator('.archive-group li a').first();
       const searchTerm=await firstPost.count()?(await firstPost.textContent()).trim().slice(0,12):'Markdown';
       if(await firstPost.count()){
-        await page.locator('.archive-group li a').first().click();
+        const savedPost=page.waitForResponse(res=>res.url()===api+'/v2/visit' && JSON.parse(res.request().postData()).page.startsWith('/posts/'),{timeout:6000});
+        await firstPost.click();
         await page.locator('#article-back[data-ready]').waitFor();
+        assert.equal((await savedPost).status(),204);
+        const postPath=new URL(page.url()).pathname;
+        assert.equal(current.sql.prepare("SELECT SUM(n) AS pv FROM stats_counts WHERE kind='post' AND label=?").get(postPath).pv,1);
         assert.equal(await page.locator('#article-back').getAttribute('href'),'/archive/');
         const adjacent=page.locator('.post-navigation a').first();
         if(await adjacent.count()){
@@ -192,6 +230,7 @@ try{
       await page.getByRole('link',{name:'返回博客'}).click();await page.getByRole('link',{name:'文章管理'}).waitFor();
       assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
       assert.equal(visits.length,beforeLogin,'author activity must not count');
+      await checkAuthorApp(context);
       assert.equal(failures.length,0,failures[0]?.message);
       console.log('PASS '+(mobile?'mobile':'desktop')+' PWA installability, standalone media, fresh content, OAuth, draft, publish and return');
     }finally{

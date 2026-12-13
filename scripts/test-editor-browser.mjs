@@ -32,6 +32,16 @@ try {
       await page.locator('#trend polyline').first().waitFor({state:'attached',timeout:5000});
       assert.equal(await page.locator('#today-uv').textContent(),'1');
       assert.equal(await page.locator('#all-pv').textContent(),'11');
+      assert.equal(await page.locator('#posts-rank li').textContent(),'暂无文章浏览记录');
+      assert.ok(await page.locator('.stats-grid').evaluate(grid=>{
+        const left=node=>{
+          const range=document.createRange();
+          range.selectNodeContents(node.firstChild);
+          return range.getBoundingClientRect().left;
+        };
+        return [...grid.querySelectorAll('section')].every(card=>
+          left(card.querySelector('h2'))===left(card.querySelector('li span')||card.querySelector('li')));
+      }));
       await page.locator('[data-days="90"]').click();
       await page.waitForFunction(()=>document.querySelector('#cursor').max==='40');
       await page.locator('#custom').click();

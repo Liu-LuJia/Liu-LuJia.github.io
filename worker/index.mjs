@@ -6,6 +6,16 @@ import {publicMedia,authorMedia} from './media.mjs';
 const BLOG = 'https://liu-lujia.github.io';
 const API = 'https://blog-api.liulujia.workers.dev';
 const CALLBACK = API + '/auth/callback';
+const authorManifest={
+  id:'/v2/author',name:'Lujia 管理',short_name:'Lujia 管理',lang:'zh-CN',
+  start_url:'/v2/author',scope:'/v2/',display:'standalone',
+  theme_color:'#f5f5f5',background_color:'#ffffff',
+  icons:[
+    {src:'/v2/icons/lujia-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
+    {src:'/v2/icons/lujia-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
+    {src:'/v2/icons/lujia-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}
+  ]
+};
 const OWNER = 'Liu-LuJia';
 const OWNER_ID = 191879330;
 const SESSION = '__Host-blog-session';
@@ -62,6 +72,12 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (url.origin !== API || env.BLOG_URL?.replace(/\/$/,'') !== BLOG || env.GITHUB_OWNER?.toLowerCase() !== OWNER.toLowerCase() ||
       !db || !env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return json({error:'configuration'},503);
 
+  if(request.method==='GET' && path==='/v2/manifest.webmanifest'){
+    return reply(JSON.stringify(authorManifest),200,{'Content-Type':'application/manifest+json'});
+  }
+  if(request.method==='GET' && assets.icons && Object.hasOwn(assets.icons,path)){
+    return reply(Uint8Array.from(atob(assets.icons[path]),c=>c.charCodeAt(0)),200,{'Content-Type':'image/png'});
+  }
   if(path.startsWith('/media/') && request.method==='GET'){
     try{return await publicMedia(path.slice(7),env,upstream);}
     catch(err){return json({error:err instanceof EditorError?err.message:'media_index'},err instanceof EditorError?err.status:503);}
@@ -144,7 +160,7 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (path==='/v2/preview-worker.js') return reply(assets.preview,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/author.css') return reply(assets.css,200,{'Content-Type':'text/css;charset=utf-8'});
   return reply(path==='/v2/stats'?assets.statsHtml:assets.html,200,{'Content-Type':'text/html;charset=utf-8',
-    'Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
+    'Content-Security-Policy':"default-src 'none'; manifest-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
 }
 // Log only labels chosen by this module, a fresh diagnostic ID and numeric HTTP status.
 // Never pass an exception, URL, request/response, DB row or OAuth value to the logger.

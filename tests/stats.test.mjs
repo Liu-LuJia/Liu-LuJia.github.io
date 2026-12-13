@@ -38,6 +38,16 @@ test('statistics are owner-only, no cross-site reads or fabricated history',asyn
   for(const q of ['days=8','start=2025-02-30','start=2999-01-01','start=1999-01-01','end=not-a-date'])
     assert.equal((await f.get('/v2/editor/stats?'+q)).status,400);
 });
+test('non-article views count only sitewide and the first article view ranks immediately',async t=>{
+  const f=setup(t);
+  await f.visit();
+  await f.visit({page:'/archive/',source:'internal'});
+  const before=await f.report();
+  assert.deepEqual(before.range,{uv:1,pv:2});
+  assert.deepEqual(before.posts,[]);
+  await f.visit({page:'/posts/sample/',source:'internal'});
+  assert.deepEqual((await f.report()).posts,[{label:'/posts/sample/',pv:1,title:'Sample'}]);
+});
 test('UTC+8 midnight, distinct browsers across days, dimensions, retention and cumulative UV',async t=>{
   const f=setup(t);
   const base=Date.parse('2026-01-01T15:59:59Z');
