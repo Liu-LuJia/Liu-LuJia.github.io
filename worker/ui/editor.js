@@ -1,3 +1,4 @@
+import {setupManager} from './manager.js';
 import {setupMobileViewport} from './mobile-viewport.js';
 import {setupMedia} from './media.js';
 import { markdownHistory } from './history.js';
@@ -32,6 +33,7 @@ function status(message,error=false){
   el('save-state').textContent=message;
   el('save-state').toggleAttribute('data-error',error);
 }
+Object.assign(reasons,{pending_rename:'包含等待改路径的文章，请先单独处理路径。',batch_uncertain:'提交结果未确认，请核对仓库和草稿后再操作。',repository_unavailable:'暂时无法读取或更新仓库，请核对仓库后重试。'});
 reasons.invalid_taxonomy='分类和标签需要作为页面路径，请移除斜线、问号等路径特殊字符。';
 reasons.page_fields_required='发布页面需要填写标题和正文。';
 Object.assign(reasons,{media_used:'其他文章或草稿仍在引用这个文件。',media_type:'文件内容与支持的格式不符。',media_size:'上传文件不能超过 10 MiB。',media_config:'请先配置私有 R2 存储桶。',media_index:'暂时无法核对已上线的文件引用，请稍后再试。'});
@@ -151,6 +153,7 @@ function mode(preview){
   el('edit-tab').setAttribute('aria-pressed',String(!preview));el('preview-tab').setAttribute('aria-pressed',String(preview));
 }
 function controls(){
+  el('library').inert=busy;
   el('fields').disabled=busy;el('body').disabled=busy;
   el('slug').disabled=busy;
   for(const id of ['save','discard','delete','publish','back','new','about','welcome']) el(id).disabled=busy;
@@ -200,7 +203,10 @@ async function list(id,offset=0){
   const more=el('more-'+id);
   more.hidden=next==null;more.onclick=()=>action(()=>list(id,next));
 }
+const manager=setupManager({el,api,action,notice,openDoc,library,trackDeployment});
 async function library(){
+  manager.reset();
+  el('manage-tools').hidden=!configured;
   clearTimeout(saveTimer);doc=null;stored=published=null;conflicted=false;
   el('workspace').hidden=true;el('library').hidden=false;
   await Promise.all(['drafts','posts'].map(async id=>{

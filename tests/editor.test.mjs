@@ -123,7 +123,7 @@ test('repository list deletion keeps the independent private draft and checks th
   const doc=await(await f.send('document/'+id)).json();
   const {revision}=await(await f.write('save/'+id,{...doc,fields:{...article,body:'保留草稿'}})).json();
   const {items}=await(await f.send('posts')).json();
-  assert.deepEqual(items[0],{slug:id,title:'原文',date:'2026-01-01',count:5,baseSha:doc.baseSha,revision});
+  assert.deepEqual(items[0],{slug:id,title:'原文',date:'2026-01-01',category:'随笔',tags:[],count:5,baseSha:doc.baseSha,revision});
   assert.equal((await f.write('delete/'+id,{...items[0],confirm:id,keepDraft:true})).status,200);
   const retained=await(await f.send('document/'+id)).json();
   assert.equal(retained.fields.body,'保留草稿');assert.equal(retained.baseSha,null);
