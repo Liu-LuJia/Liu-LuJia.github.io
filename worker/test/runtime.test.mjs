@@ -1,4 +1,4 @@
-import {generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync,createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -67,11 +67,21 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   const postVisit=()=>send('/v2/visit',{method:'POST',headers:{Origin:blog,'User-Agent':'Test Mobile'},
     body:JSON.stringify({page:'/posts/sample/',source:'internal',visitor,event:postEvent})});
   const postEvent=crypto.randomUUID();
-  assert.equal((await postVisit()).status,204);
-  assert.equal((await postVisit()).status,204);
+  const saved=await postVisit();
+  assert.equal(saved.status,204);
+  assert.equal(saved.headers.get('X-Blog-Visit'),'article');
+  assert.equal((await postVisit()).headers.get('X-Blog-Visit'),'ignored');
   const ranked=await (await send('/v2/editor/stats',{headers:session})).json();
   assert.deepEqual(ranked.range,{uv:1,pv:2});
   assert.deepEqual(ranked.posts,[{label:'/posts/sample/',pv:1,title:'Sample'}]);
+  const hash=createHash('sha256').update('post:/posts/sample/').digest('base64url');
+  await db.prepare("INSERT INTO stats_counts VALUES(?,'post_wait',?,1)").bind(stats.today,hash).run();
+  for(let i=0;i<2;i++){
+    const repaired=await (await send('/v2/editor/stats',{headers:session})).json();
+    assert.equal(repaired.pending,0);
+    assert.equal(repaired.posts[0].pv,2);
+    assert.equal(repaired.total.pv,2);
+  }
   assert.equal((await send('/v2/stats',{headers:session})).status,200);
   const manager=await send('/v2/author',{headers:session});
   assert.match(await manager.text(),/Markdown 正文/);

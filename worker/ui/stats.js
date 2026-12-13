@@ -109,6 +109,12 @@ async function load(days){
     el('range').textContent='区间 UV '+fmt(data.range.uv)+' · PV '+fmt(data.range.pv);
     selected=points.length-1;cursor.max=selected;cursor.hidden=!selected;
     for(const key of ['posts','source','device','country'])rank(key,data[key]);
+    if(data.pending){
+      const note=document.createElement('li');
+      note.textContent=fmt(data.pending)+' 次浏览待核对文章路径，已计入全站 PV';
+      if(!data.posts.length)el('posts-rank').replaceChildren();
+      el('posts-rank').append(note);
+    }
     el('report').hidden=false;
     draw();
   }catch(error){

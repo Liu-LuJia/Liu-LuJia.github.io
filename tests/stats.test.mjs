@@ -24,7 +24,7 @@ function setup(t,catalog){
   }
   return {...f,report,get,visit,visitor};
 }
-test('catalog failures log safe stages, reject redirects and recover without caching failures',async t=>{
+test('cold outage preserves totals and repairs verified ranks once after retry',async t=>{
   const logs=[];
   t.mock.method(console,'warn',entry=>logs.push(entry));
   const responses=[
@@ -36,14 +36,41 @@ test('catalog failures log safe stages, reject redirects and recover without cac
     ()=>Response.json({'/posts/sample/':'Sample'})
   ];
   const f=setup(t,()=>responses.shift()());
+  let clock=Date.now();
+  t.mock.method(Date,'now',()=>clock);
   const post={page:'/posts/sample/',event:crypto.randomUUID()};
   for(const [stage,status] of [['fetch',undefined],['redirect',302],['http',503],['parse',200],['format',200]]){
-    assert.equal((await f.visit(post)).status,503);
-    assert.deepEqual(logs.splice(0),[{event:'stats_catalog_failed',stage,status},{event:'stats_write_failed'}]);
+    const res=await f.visit(post);
+    assert.equal(res.status,204);
+    assert.equal(res.headers.get('X-Blog-Visit'),stage==='fetch'?'pending':'ignored');
+    assert.deepEqual(logs.splice(0),[{event:'stats_catalog_failed',stage,status}]);
+    assert.equal((await f.report()).pending,1);
+    assert.equal((await f.report()).total.pv,1);
+    assert.deepEqual((await f.report()).posts,[]);
+    clock+=31000;
   }
-  assert.equal((await f.report()).total.pv,0);
-  assert.equal((await f.visit(post)).status,204);
+  assert.ok(!JSON.stringify(f.sql.prepare("SELECT * FROM stats_counts").all()).includes(post.page));
+  await Promise.all([f.report(),f.report()]);
+  assert.equal((await f.report()).pending,0);
   assert.deepEqual((await f.report()).posts,[{label:post.page,pv:1,title:'Sample'}]);
+  assert.equal((await f.report()).total.pv,1);
+});
+test('last good public catalog survives a transient outage, unknown slugs never rank',async t=>{
+  let ok=true,clock=Date.now();
+  const f=setup(t,()=>ok?Response.json({'/posts/sample/':'Sample'}):new Response(null,{status:503}));
+  t.mock.method(Date,'now',()=>clock);
+  t.mock.method(console,'warn',()=>{});
+  await f.visit({page:'/posts/sample/'});
+  ok=false;clock+=121000;
+  await f.visit({page:'/posts/sample/'});
+  await f.visit({page:'/posts/forged/'});
+  assert.equal((await f.report()).pending,1);
+  ok=true;clock+=31000;
+  assert.deepEqual((await f.report()).posts,[{label:'/posts/sample/',pv:2,title:'Sample'}]);
+  assert.ok(!JSON.stringify(f.sql.prepare('SELECT * FROM stats_counts').all()).includes('forged'));
+  clock+=8*86400000;
+  await f.visit();
+  assert.equal(f.sql.prepare("SELECT count(*) n FROM stats_counts WHERE kind='post_wait'").get().n,0);
 });
 test('statistics are owner-only, no cross-site reads or fabricated history',async t=>{
   const f=setup(t);

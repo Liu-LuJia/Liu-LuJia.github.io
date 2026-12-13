@@ -83,10 +83,12 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     catch(err){return json({error:err instanceof EditorError?err.message:'media_index'},err instanceof EditorError?err.status:503);}
   }
   if(path==='/v2/visit'){
-    if(request.method!=='POST'||origin!==BLOG)return reply(null,403);
-    const headers={'Access-Control-Allow-Origin':BLOG,Vary:'Origin'};
+    const revision={'X-Blog-Stats':'catalog-recovery-1'};
+    if(request.method!=='POST'||origin!==BLOG)return reply(null,403,revision);
+    const headers={...revision,'Access-Control-Allow-Origin':BLOG,Vary:'Origin'};
     try{
-      if(!readCookie(request,SESSION))await recordVisit({request,env,now,upstream,shortBody,uuid,digest});
+      const result=!readCookie(request,SESSION) && await recordVisit({request,env,now,upstream,shortBody,uuid,digest});
+      headers['X-Blog-Visit']=result||'ignored';
       return reply(null,204,headers);
     }catch{
       console.warn({event:'stats_write_failed'});
@@ -134,7 +136,7 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
       const csrf = await digest('author-editor-v2.2:' + readCookie(request,SESSION));
       const resource=path.slice('/v2/editor/'.length);
       const context={path:resource,request,env,upstream,csrf,owner:OWNER_ID};
-      if(resource==='stats' && request.method==='GET')return await report({env,upstream,now,url,json});
+      if(resource==='stats' && request.method==='GET')return await report({env,upstream,now,url,json,digest});
       if(resource==='media' || resource.startsWith('media/')){
         if(request.method!=='GET' && request.headers.get('X-Blog-CSRF')!==csrf)throw new EditorError(403,'csrf');
         const result=await authorMedia(context);
