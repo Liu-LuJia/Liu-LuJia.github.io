@@ -12,6 +12,7 @@ try {themeChoice=localStorage.getItem('editor-theme');} catch {}
 function applyTheme(){
   const dark=themeChoice==='dark' || (themeChoice!=='light' && systemTheme.matches);
   document.documentElement.dataset.theme=dark?'dark':'light';
+  document.querySelector('meta[name="theme-color"]').content=dark?'#242424':'#f5f5f5';
   const label=dark?'切换浅色模式':'切换深色模式';
   el('theme').title=label;el('theme').setAttribute('aria-label',label);
 }

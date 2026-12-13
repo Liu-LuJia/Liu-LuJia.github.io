@@ -2,7 +2,10 @@ const el=id=>document.getElementById(id);
 const fmt=n=>n.toLocaleString('zh-CN');
 let dark=matchMedia('(prefers-color-scheme: dark)').matches;
 try{const theme=localStorage.getItem('editor-theme');if(theme)dark=theme==='dark';}catch{}
-function theme(){document.documentElement.dataset.theme=dark?'dark':'light';}
+function theme(){
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  document.querySelector('meta[name="theme-color"]').content=dark?'#242424':'#f5f5f5';
+}
 theme();
 el('switch').onclick=()=>{
   dark=!dark;theme();
@@ -59,7 +62,12 @@ chart.onpointermove=chart.onpointerdown=e=>{
 function rank(key,list){
   const root=el(key+'-rank');
   root.replaceChildren();
-  if(!list.length){root.textContent='暂无数据';return;}
+  if(!list.length){
+    const empty=document.createElement('li');
+    empty.textContent=key==='posts'?'暂无文章浏览记录':'暂无数据';
+    root.append(empty);
+    return;
+  }
   for(const item of list){
     const li=document.createElement('li');
     const text=document.createElement(key==='posts'?'a':'span');
