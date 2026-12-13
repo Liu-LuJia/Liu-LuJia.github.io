@@ -93,3 +93,23 @@ dialog [data-close] {width:28px;height:28px;padding:0;font-size:19px;line-height
 
 }
 #deployment, #reauth { margin: 5px 0; color: var(--muted); }
+
+.manage-tools,#tax-names{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.manage-tools>*{max-width:100%;min-width:0;overflow-wrap:anywhere}
+.manage-tools select,.manage-tools input{border:1px solid var(--line);border-radius:5px;background:var(--bg);color:inherit;font:inherit;min-height:32px;padding:4px 7px;max-width:min(100%,17rem)}
+.manage-tools input{flex:1 1 8rem;width:9rem}
+#manager button[aria-pressed=true],#manager button[aria-expanded=true]{background:var(--button);color:var(--on)}
+#tax-panel{padding:0 9px;background:var(--panel)}
+#tax-panel button{background:var(--bg);border:1px solid var(--line);padding:4px 9px;border-radius:5px;overflow-wrap:anywhere}
+#tax-names{max-height:26vh;overflow:auto}
+#results li{display:flex;align-items:center;gap:8px}
+#results label,#results button{flex:1;min-width:0;overflow-wrap:anywhere;padding:4px 0;cursor:pointer}
+#results input{width:18px;height:18px;accent-color:var(--button)}
+#results small{display:block;overflow-wrap:anywhere}
+#impact{width:min(30rem,94vw);padding:14px;max-height:85dvh;overflow:auto;overflow-wrap:anywhere;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:7px}
+#impact h2{margin:0;font-size:16px}
+#impact ol{max-height:36vh;overflow:auto;padding-left:26px}
+#impact .manage-tools{justify-content:flex-end;margin-bottom:0}
+#impact-info{white-space:pre-line}
+#impact::backdrop{background:#0006}
+@media(max-width:600px){#filters select{flex:1 1 40%;width:40%}.manage-tools button{min-height:34px}}

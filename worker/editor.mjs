@@ -1,3 +1,4 @@
+import {applyBatch} from './batch.mjs';
 import { parseDocument, stringify } from 'yaml';
 import { articleBytes as LIMIT } from './editor-limits.mjs';
 import { pages, wordCount } from './editor-pages.mjs';
@@ -95,16 +96,26 @@ async function github(env, fetcher) {
     }
     return data;
   }
+  const git='https://api.github.com/repos/Liu-LuJia/'+REPO+'/git/';
+  async function request(path,method='GET',body){
+    const response=await send(git+path,token,method,body);
+    if([409,422].includes(response.status))fail(409,'repository_conflict');
+    if(!response.ok)fail(503,'repository_unavailable');
+    return response.json();
+  }
+  contents.git=request;
+  contents.modified=async id=>{
+    checkSlug(id);
+    const url='https://api.github.com/repos/Liu-LuJia/'+REPO+'/commits?path=src/content/blog/'+id+'.md&sha=main&per_page=1';
+    const res=await send(url,token,'GET');
+    if(!res.ok)fail(503,'repository_unavailable');
+    const date=(await res.json())[0]?.commit?.committer?.date;
+    if(!Number.isFinite(Date.parse(date)))fail(503,'repository_unavailable');
+    return Date.parse(date);
+  };
   contents.rename=async (id,target,base,draft)=>{
     checkSlug(id);
     checkSlug(target);
-    const git='https://api.github.com/repos/Liu-LuJia/'+REPO+'/git/';
-    async function request(path,method='GET',body){
-      const response=await send(git+path,token,method,body);
-      if([409,422].includes(response.status))fail(409,'repository_conflict');
-      if(!response.ok)fail(503,'repository_unavailable');
-      return response.json();
-    }
     const head=await request('ref/heads/main');
     const parent=head.object?.sha;
     if(!SHA.test(parent ?? ''))fail(503,'repository_unavailable');
@@ -152,8 +163,8 @@ function fromFile(file,page) {
   if (!meta || typeof meta.title !== 'string' || !Array.isArray(meta.tags ?? [])) fail(422,'invalid_frontmatter');
   return {title:meta.title,description:meta.description ?? '',date:String(meta.date),category:meta.category ?? '随笔',tags:meta.tags ?? [],body};
 }
-function toSource(fields,previous) {
-  const head=previous ? splitFile(previous).doc : null;
+function toSource(fields,previous,withdrawnHead) {
+  const head=previous ? splitFile(previous).doc : withdrawnHead ? parseDocument(withdrawnHead) : null;
   const {body,...meta} = fields;
   let yaml;
   if (head) {
@@ -228,10 +239,23 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
     if(!run || run.head_sha!==sha)return {state:'submitted'};
     return {state:run.status!=='completed'?'deploying':run.conclusion==='success'?'live':'failed'};
   }
+  if(path==='batch' && method==='POST'){
+    const input=await payload(request);
+    return applyBatch({input,owner,db,get,github:()=>github(env,upstream),fail,checkSlug,fields,fromFile,splitFile,toSource});
+  }
+  const params=new URL(request.url).searchParams;
+  if(path==='modified' && method==='GET'){
+    const ids=params.getAll('slug');
+    if(!ids.length || ids.length>pageSize)fail(400,'invalid_request');
+    const gh=await github(env,upstream);
+    const dates=[];
+    for(const id of ids)dates.push(await gh.modified(id));
+    return {dates};
+  }
   const offset=Number(new URL(request.url).searchParams.get('offset')??0);
   if(!Number.isSafeInteger(offset) || offset<0)fail(400,'invalid_request');
   if (path==='drafts' && method==='GET') {
-    const {results}=await db.prepare("SELECT slug, json_extract(data,'$._target') AS target, json_extract(data,'$.title') AS title, json_extract(data,'$.date') AS date, json_extract(data,'$._count') AS count, CASE WHEN json_extract(data,'$._count') IS NULL AND length(CAST(data AS BLOB)) < 120000 THEN json_extract(data,'$.body') END AS legacy_body, modified, revision, base_sha AS baseSha FROM article_draft WHERE owner=? ORDER BY modified DESC, slug LIMIT ? OFFSET ?").bind(owner,pageSize+1,offset).all();
+    const {results}=await db.prepare("SELECT slug, json_extract(data,'$.category') AS category, json_extract(data,'$.tags') AS labels, json_extract(data,'$._target') AS target, json_extract(data,'$.title') AS title, json_extract(data,'$.date') AS date, json_extract(data,'$._count') AS count, CASE WHEN json_extract(data,'$._count') IS NULL AND length(CAST(data AS BLOB)) < 120000 THEN json_extract(data,'$.body') END AS legacy_body, modified, revision, base_sha AS baseSha FROM article_draft WHERE owner=? ORDER BY modified DESC, slug LIMIT ? OFFSET ?").bind(owner,pageSize+1,offset).all();
     const items=results.slice(0,pageSize);
     for(const item of items){
       if(item.count==null){
@@ -239,6 +263,7 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
         const body=item.legacy_body ?? (await get("SELECT json_extract(data,'$.body') AS body FROM article_draft WHERE owner=? AND slug=? AND revision=?",owner,item.slug,item.revision))?.body;
         if(body!=null)item.count=wordCount(body);
       }
+      item.tags=JSON.parse(item.labels || '[]');delete item.labels;
       delete item.legacy_body;
     }
     return {items,next:results.length>pageSize?offset+pageSize:null};
@@ -265,7 +290,7 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
           if(!file)return null;
           sha=file.sha;
           const fields=fromFile(file,false);
-          meta={title:fields.title,date:fields.date,count:wordCount(fields.body)};
+          meta={title:fields.title,date:fields.date,category:fields.category,tags:fields.tags,count:wordCount(fields.body)};
           if(summaries.size>=512)summaries.delete(summaries.keys().next().value);
           summaries.set(sha,meta);
         }catch(error){
@@ -291,12 +316,13 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
   if(page && action==='delete') fail(405,'method');
   const validate=page ? pageFields : fields;
   const columns=action==='document' || action==='publish' ? 'data, revision, base_sha' : 'revision, base_sha';
-  const row=await get('SELECT '+columns+' FROM article_draft WHERE owner=? AND slug=?',owner,id);
+  const extra=action==='save'?", json_extract(data,'$._head') AS original_head":'';
+  const row=await get('SELECT '+columns+extra+' FROM article_draft WHERE owner=? AND slug=?',owner,id);
   if (action==='document' && method==='GET') {
     if (row) {
       const fields=JSON.parse(row.data);delete fields._count;
       const target=row.base_sha ? fields._target : undefined;
-      delete fields._target;
+      delete fields._target;delete fields._head;
       return {draft:true,fields,revision:row.revision,baseSha:row.base_sha,target};
     }
     const gh=await github(env,upstream), file=await gh(id);
@@ -321,7 +347,9 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
       if(page || id===input.newSlug)fail(400,'invalid_slug');
       normalized._target=input.newSlug;
     }
+    if(row?.original_head)normalized._head=row.original_head;
     const data=JSON.stringify({...normalized,_count:wordCount(normalized.body)});
+    if(utf8.encode(data).length>LIMIT)fail(413,'too_large');
     if(input.newSlug!==undefined && base===null){
       checkSlug(input.newSlug);
       if(!row || page || base!==null)fail(409,'draft_conflict');
@@ -365,7 +393,7 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
       return {committed:true,slug:target,...result};
     }
     const file=await gh(id);
-    const source=draft ? toSource(draft,file) : null;
+    const source=draft ? toSource(draft,file,saved._head) : null;
     if (source!==null && utf8.encode(source).length>LIMIT) fail(413,'too_large');
     const encoded=source===null ? null : bytes64(utf8.encode(source));
     // A retry may find the intended state already committed before D1 cleanup finished.

@@ -8,6 +8,33 @@
 <div id="reauth" hidden>正文保留在此页。<a href="https://liu-lujia.github.io/admin/" target="_blank" rel="noopener noreferrer">重新登录</a>后，回到此页继续保存。</div>
 <p id="deployment" role="status" hidden></p>
 <section id="library" aria-label="文章管理">
+<div class="manage-tools" id="manage-tools" hidden>
+<button id="filter-open">筛选与排序</button><button id="tax-open">分类与标签</button><button id="multi-open">多选</button>
+</div>
+<section id="manager" hidden aria-label="文章管理工具">
+<div class="manage-tools">
+<button id="manage-close">← 列表</button><button id="show-tax" aria-expanded="false">分类与标签</button><button id="toggle-multi" aria-pressed="false">多选</button>
+</div>
+<section id="tax-panel" class="list" hidden>
+<div class="manage-tools"><select id="tax-type" aria-label="分类或标签"><option value="category">分类</option><option value="tags">标签</option></select><span id="tax-total"></span></div>
+<div id="tax-names"></div>
+<div class="manage-tools" id="tax-actions"><strong id="tax-name"></strong>
+<select id="tax-op" aria-label="整理方式"><option value="rename">重命名</option><option value="merge">合并到</option><option value="remove">移除</option></select>
+<input id="tax-new" maxlength="40" placeholder="新名称" aria-label="新名称"><select id="tax-target" aria-label="合并目标"></select><button id="tax-apply">查看影响</button></div>
+</section>
+<div class="manage-tools" id="filters">
+<select id="by-category" aria-label="按分类筛选"></select><select id="by-tags" aria-label="按标签筛选"></select>
+<select id="by-state" aria-label="发布状态"><option value="">全部状态</option><option value="posted">已发布</option><option value="private">仅草稿</option><option value="linked">已发布有修改</option><option value="draft">有草稿</option></select>
+<select id="order" aria-label="排序"><option value="date">发布时间</option><option value="modified">修改时间</option><option value="title">标题</option></select>
+<button id="direction">降序</button><button id="clear-filters">重置</button></div>
+<div class="manage-tools" id="batch-bar" hidden>
+<button id="select-all">全选结果</button><button id="select-none">取消选择</button>
+<select id="batch-op" aria-label="批量操作"><option value="category">更换分类</option><option value="tag-add">添加标签</option><option value="tag-remove">移除标签</option><option value="tag-replace">替换标签</option><option value="publish">发布草稿</option><option value="withdraw">撤回文章</option><option value="delete">删除文章</option></select>
+<select id="batch-from" aria-label="原标签"></select><input id="batch-value" aria-label="目标名称" maxlength="40" placeholder="分类名" list="names"><datalist id="names"></datalist><button id="batch-apply" class="primary">查看影响</button>
+</div>
+<div class="list"><h2 id="result-count"></h2><ul id="results"></ul></div>
+<dialog id="impact" aria-labelledby="impact-title"><h2 id="impact-title"></h2><p id="impact-info"></p><ol id="impact-items"></ol><div class="manage-tools"><button id="impact-cancel">取消</button><button id="impact-confirm" class="primary">确认执行</button></div></dialog>
+</section>
 <section class="list"><h2>私有草稿</h2><ul id="drafts"></ul><button class="more" id="more-drafts" hidden>显示更多草稿</button></section>
 <section class="list"><div class="list-heading"><h2>仓库文章</h2><button id="new" class="square" aria-label="新建文章" title="新建文章" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div><ul id="posts"></ul><button class="more" id="more-posts" hidden>显示更多文章</button></section>
 <section class="list"><h2>页面</h2><div class="page-links"><button id="about" disabled>编辑关于页</button><button id="welcome" disabled>编辑首页欢迎栏</button></div></section></section>

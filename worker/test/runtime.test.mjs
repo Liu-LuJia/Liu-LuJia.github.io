@@ -1,3 +1,4 @@
+import {generateKeyPairSync} from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -10,11 +11,12 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   const blog='https://liu-lujia.github.io';
   let exchanges=0, identities=0;
   const references={};
+  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
   const mf=new Miniflare({
     modules:true, compatibilityDate:'2025-06-01',
     script:await readFile(new URL('../../public/downloads/blog-worker.mjs',import.meta.url),'utf8'),
     d1Databases:['AUTH_DB'],r2Buckets:['MEDIA_BUCKET'],log:new Log(LogLevel.NONE),
-    bindings:{BLOG_URL:blog,GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'test-app',GITHUB_CLIENT_SECRET:'test-only'},
+    bindings:{GH_APP_ID:'123',GH_INSTALLATION_ID:'456',GH_PRIVATE_KEY:privateKey.export({type:'pkcs1',format:'pem'}),BLOG_URL:blog,GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'test-app',GITHUB_CLIENT_SECRET:'test-only'},
     outboundService:async request => {
       if(request.url===blog+'/media-index.json')return Response.json({version:1,references});
       if(request.url==='https://github.com/login/oauth/access_token'){
@@ -25,6 +27,10 @@ test('workerd callback consumes one attempt and issues one revocable author sess
         assert.ok(form.get('code_verifier'));
         return Response.json({access_token:'test-only-access',scope:'read:user'});
       }
+      const url=new URL(request.url);
+      if(url.pathname==='/app/installations/456/access_tokens')return Response.json({token:'test-only',expires_at:new Date(Date.now()+3600000).toISOString()});
+      if(url.pathname.endsWith('/git/ref/heads/main'))return Response.json({object:{sha:'a'.repeat(40)}});
+      if(url.pathname.endsWith('/contents/src/content/blog/workerd.md'))return new Response(null,{status:404});
       assert.equal(request.url,'https://api.github.com/user');
       assert.equal(request.headers.get('Authorization'),'Bearer test-only-access');
       identities++;
@@ -65,6 +71,15 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   const write=()=>send('/v2/editor/save/workerd',{method:'POST',headers:{...session,Origin:origin,'Content-Type':'application/json','X-Blog-CSRF':csrf},body:JSON.stringify(draft)});
   assert.deepEqual((await Promise.all([write(),write()])).map(r=>r.status).sort(),[200,409]);
   assert.equal((await (await send('/v2/editor/document/workerd',{headers:session})).json()).fields.body,draft.fields.body);
+  const {items}=await (await send('/v2/editor/drafts',{headers:session})).json();
+  const batch=await send('/v2/editor/batch',{method:'POST',headers:{...session,Origin:origin,'Content-Type':'application/json','X-Blog-CSRF':csrf},
+    body:JSON.stringify({op:'category',confirm:'category',value:'整理',items})});
+  assert.equal(batch.status,200);
+  assert.equal((await batch.json()).changed,1);
+  const result=await (await send('/v2/editor/document/workerd',{headers:session})).json();
+  assert.equal(result.fields.category,'整理');
+  assert.equal(result.fields.body,draft.fields.body);
+  assert.notEqual(result.revision,items[0].revision);
   assert.equal((await send('/v2/logout',{method:'POST',headers:{...session,Origin:origin}})).status,303);
   assert.equal((await send('/v2/session',{headers:session})).status,401);
 });

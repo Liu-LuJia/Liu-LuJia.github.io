@@ -7,7 +7,8 @@ import {route} from '../../worker/index.mjs';
 export const origin='https://blog-api.liulujia.workers.dev';
 export const article={title:'测试文章',description:'摘要',category:'随笔',tags:['数学'],body:'## 公式\n\n$x^2$\n',date:'2020-01-01'};
 export function fixture(){
-  let staged,paths;
+  const blobs=new Map(),commits=[];
+  let pendingTree;
   const sql=new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../../worker/schema.sql',import.meta.url),'utf8'));
   const AUTH_DB={batch(statements){
@@ -49,19 +50,20 @@ export function fixture(){
     const u=new URL(url);
     const prefix='/repos/Liu-LuJia/Liu-LuJia.github.io/contents/src/content/blog';
     assert.equal(u.origin,'https://api.github.com');
+    if(u.pathname.endsWith('/commits')&&u.searchParams.has('path'))return Response.json([{commit:{committer:{date:'2026-01-01T00:00:00Z'}}}]);
     const git=u.pathname.split('/git/')[1];
     const parent='c'.repeat(40),next='d'.repeat(40);
     if(git==='ref/heads/main')return Response.json({object:{sha:parent}});
     if(git==='commits/'+parent)return Response.json({tree:{sha:'original'}});
     if(git==='blobs'){
-      staged=JSON.parse(init.body).content;
+      const staged=JSON.parse(init.body).content;
+      blobs.set(createHash('sha1').update(staged).digest('hex'),staged);
       return Response.json({sha:createHash('sha1').update(staged).digest('hex')});
     }
     if(git==='trees'){
       const change=JSON.parse(init.body);
       assert.equal(change.base_tree,'original');
-      assert.equal(change.tree[0].sha,null);
-      paths=change.tree.map(entry=>entry.path.slice('src/content/blog/'.length,-3));
+      pendingTree=change.tree;
       return Response.json({sha:'updated'});
     }
     if(git==='commits'){
@@ -71,7 +73,13 @@ export function fixture(){
     if(git==='refs/heads/main'){
       assert.equal(init.method,'PATCH');
       assert.deepEqual(JSON.parse(init.body),{sha:next,force:false});
-      put(paths[1],staged);files.delete(paths[0]);
+      if(env.rejectRef)return new Response(null,{status:422});
+      commits.push(pendingTree);
+      for(const entry of pendingTree){
+        assert.ok(entry.path.startsWith('src/content/blog/'));
+        const id=entry.path.slice('src/content/blog/'.length,-3);
+        if(entry.sha===null)files.delete(id);else put(id,blobs.get(entry.sha));
+      }
       return Response.json({});
     }
     if(u.pathname.startsWith('/repos/Liu-LuJia/Liu-LuJia.github.io/git/blobs/')){
@@ -102,5 +110,5 @@ export function fixture(){
   const send=(path,body,extra={})=>route(new Request(origin+'/v2/editor/'+path,{
     method:body===undefined?'GET':'POST',headers:{Cookie:session,Origin:origin,'Content-Type':'application/json',...extra},
     body:body===undefined?undefined:JSON.stringify(body)}),env,upstream);
-  return {sql,env,session,publishedMedia,files,writes,put,upstream,send};
+  return {commits,sql,env,session,publishedMedia,files,writes,put,upstream,send};
 }
