@@ -104,8 +104,9 @@ async function load(days){
     }
     el('since').textContent=data.total.since?'首次有效访问 '+data.total.since+' · 累计数从该日起算。':'暂无有效访问。';
     points=data.points;
-    if(!points.length){el('stats-status').textContent='所选日期暂无统计记录。';return;}
-    el('stats-status').textContent=points[0].day+' 至 '+data.end+(data.start<points[0].day?' · 从首次有效访问开始':'');
+    const updated=' · 已刷新 '+new Date().toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'});
+    if(!points.length){el('stats-status').textContent='所选日期暂无统计记录。'+updated;return;}
+    el('stats-status').textContent=points[0].day+' 至 '+data.end+(data.start<points[0].day?' · 从首次有效访问开始':'')+updated;
     el('range').textContent='区间 UV '+fmt(data.range.uv)+' · PV '+fmt(data.range.pv);
     selected=points.length-1;cursor.max=selected;cursor.hidden=!selected;
     for(const key of ['posts','source','device','country'])rank(key,data[key]);
@@ -133,3 +134,8 @@ el('custom').onclick=()=>{
 };
 el('dates').onsubmit=e=>{e.preventDefault();load(0);};
 switchMode(presets[0]);load(7);
+document.addEventListener('visibilitychange',()=>{
+  // Don't submit or overwrite custom dates that the author is still editing.
+  const preset=presets.find(b=>b.getAttribute('aria-pressed')==='true');
+  if(!document.hidden && preset)load(Number(preset.dataset.days));
+});

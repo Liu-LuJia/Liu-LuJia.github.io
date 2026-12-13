@@ -37,6 +37,42 @@ const folder=await mkdtemp(path.join(tmpdir(),'lujia-pwa-'));
 const dist=path.resolve('dist');
 let server,current,homeVersion=0;
 const nativeFetch=globalThis.fetch;
+async function checkVisitDelivery(context){
+  const tab=await context.newPage();
+  const requests=[];
+  tab.on('request',r=>{if(r.url().startsWith(api+'/v2/visit'))requests.push(r.postData());});
+  await tab.addInitScript(()=>{
+    Object.defineProperty(crypto,'randomUUID',{value:undefined});
+    localStorage.setItem('lujia-visitor-v1','broken');
+    const send=window.fetch;
+    let first=true;
+    window.fetch=async(url,init)=>{
+      const response=await send(url,init);
+      if(String(url).includes('/v2/visit') && first){
+        first=false;
+        throw TypeError('simulated lost response after commit');
+      }
+      return response;
+    };
+  });
+  await tab.goto(site+'/#visit-debug');
+  await tab.locator('[data-visit-debug]').filter({hasText:'事件已记录'}).waitFor({timeout:6000});
+  assert.equal(requests.length,2);
+  assert.equal(requests[0],requests[1]);
+  assert.equal(current.sql.prepare("SELECT SUM(n) AS pv FROM stats_counts WHERE kind='pv'").get().pv,1);
+  assert.equal(await tab.evaluate(()=>localStorage.getItem('lujia-visitor-v1')),JSON.parse(requests[0]).visitor);
+  await tab.close();
+  const excluded=await context.newPage();
+  await excluded.addInitScript(()=>localStorage.setItem('blog-author-display-v2','test-marker'));
+  await excluded.route('**/v2/display',route=>route.abort());
+  excluded.on('request',r=>{if(r.url().includes('/v2/visit'))requests.push(r.postData());});
+  await excluded.goto(site+'/#visit-debug');
+  await excluded.locator('[data-visit-debug]').filter({hasText:'作者标记'}).waitFor({timeout:5000});
+  assert.equal(requests.length,2);
+  await excluded.evaluate(()=>localStorage.removeItem('blog-author-display-v2'));
+  await excluded.close();
+  console.log('PASS legacy crypto, invalid storage, cross-origin receipt, lost response replay and author exclusion');
+}
 async function checkAuthorApp(context){
   const start=api+'/v2/author';
   const tab=await context.newPage();
@@ -126,6 +162,7 @@ try{
       viewport:mobile?{width:390,height:844}:{width:1440,height:900},isMobile:mobile,hasTouch:mobile,colorScheme:mobile?'dark':'light'});
     let installed=false,cdp;
     try{
+      await checkVisitDelivery(context);
       let page=await context.newPage();
       cdp=await context.newCDPSession(page);
       await page.goto(site);await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));

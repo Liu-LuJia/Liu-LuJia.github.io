@@ -1,5 +1,33 @@
 # Lujia V3.4 访问统计
 
+## 跨设备漏记排查与真机验收
+
+已有 V3.4 环境只替换 blog-api 的完整生产 Worker，不改 D1、绑定或密钥。保留旧版以便回退。浏览器直接打开 /v2/visit 是 GET，403 符合预期，响应头 X-Blog-Stats 应为 visit-delivery-1。
+
+1. 电脑打开作者统计页，点击「近 7 天」，记下刷新时间、今日 PV、UV、设备和目标文章次数。选用一部未登录过作者账号的手机，另开新标签页，直接输入 https://liu-lujia.github.io/#visit-debug 。如果已停留在首页，完整刷新一次。仅修改锚点不会触发新的访问。正常显示「访问诊断 V1」。普通链接不显示诊断。
+2. 保持前台，最多等待约 25 秒。此链接走正常统计流程，真实打开一次会计入一次。只有诊断模式会请求 /v2/visit?check=1 并记录 stats_visit_check 及固定结果码。诊断不发送锚点，不新增访客信息。记录时间（UTC+8）及底部文字即可，不要分享浏览器存储、请求正文或网络导出文件。
+3. 手机再打开一篇公开文章，在文章网址末尾加 #visit-debug 后完整加载。对比电脑统计页刷新后的数据。无其他访问时，每次完整加载对应 PV +1，文章页也应对应文章 PV +1。全新浏览器第一次访问才预期 UV +1，禁用存储时 UV 仅为估算。点击同一时间范围会重新取数，自定义日期需手动查询。PWA 内正常打开并站内换页也应计数，只切到后台再回来不计新 PV。
+4. 若手机未收到响应，用同一浏览器分别在 Wi-Fi 和移动网络测试。还可直接打开 https://blog-api.liulujia.workers.dev/v2/visit 看能否收到 403。能打开博客不保证能连接另一个域名。403 只验证基本可达，不证明跨域 POST 成功。不要关闭隐私保护或绕过网络限制。
+
+| 手机底部或接口结果 | 排查方向 |
+| --- | --- |
+| 无提示或一直等待脚本初始化 | 确认是完整加载诊断网址。检查是否旧 HTML、脚本未加载、被阻止或浏览器不兼容 |
+| 未发送 | 看作者标记、页面可见性、随机数支持。曾登录作者的浏览器即使退出仍可能排除，可用干净浏览器作对照 |
+| 未获响应 | 查同一时间 Cloudflare 的 /v2/visit 请求和 stats_visit_check。网络、跨域、拦截和响应丢失均可能，空日志也可能是未开启或采样 |
+| 收到 204，未返回写入结果 | 核对生产 Worker 是否更新、跨域响应头是否可读 |
+| 已过滤 | 看原因。bot、prefetch、author、limit、invalid、path、catalog 分别表示机器人、预加载、作者、限流、格式、路径、清单。duplicate 表示同一事件已写过，重试不会重复计数 |
+| 写入失败 | 查 stats_write_failed 和 AUTH_DB 绑定，不要删除或重建表 |
+| 已写入 | page 为全站，article 为全站和文章，pending 为全站已记而文章待核对。若数字不变，核对下方 D1、作者接口及页面刷新时间 |
+
+登录作者账号后检查 /v2/editor/stats?days=7 的 current、device、posts，与统计页及生产 AUTH_DB 只读结果对比。数据库有增量但接口没有时检查日期、绑定和查询，接口有增量但页面未更新时核对刷新和页面错误。日志不保存请求体、原始 IP、UA、访客 ID 或事件 ID。
+
+```sql
+SELECT day,kind,label,n FROM stats_counts
+WHERE day=date('now','+8 hours') AND kind IN ('pv','device','post')
+ORDER BY kind,n DESC;
+SELECT count(*) AS uv FROM stats_days WHERE day=date('now','+8 hours');
+```
+
 ## 上线顺序
 
 1. 先初始化 D1。在 Cloudflare 控制台打开 Workers & Pages → blog-api → Bindings，核对生产环境 AUTH_DB 对应的 D1 数据库（原名 blog-auth-v21）。打开该数据库的 Console。把 worker/stats-schema.sql 内容粘贴执行。如果控制台仅允许单条执行，按分号依次执行。脚本可重复执行，只新建统计表和索引。保留原来的会话、文章、附件表，无需重跑原 schema.sql。无需新增密钥、变量、绑定或购买统计服务。

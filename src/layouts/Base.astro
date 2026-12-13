@@ -66,9 +66,20 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     </section></>}
     <main id="main" class="site-main" tabindex="-1"><slot /></main>
     {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss/">RSS</a><a href={site.github}>GitHub</a></div></footer>}
+    <script is:inline>
+      if (location.hash === '#visit-debug' && !document.querySelector('[data-visit-debug]')) {
+        const note = document.createElement('output');
+        note.setAttribute('data-visit-debug', '');
+        note.style.cssText = 'position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;right:12px;z-index:9999;background:Canvas;color:CanvasText;padding:10px;border:1px solid;border-radius:6px;font-size:14px';
+        note.textContent = '访问诊断 V1 · 等待统计脚本初始化';
+        document.body.append(note);
+      }
+    </script>
+    <script>
+      import "../lib/visits";
+    </script>
     <script>
       import "../admin/client";
-      import "../lib/visits";
       import "../lib/public-navigation";
       import "../lib/navigation-intent";
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
