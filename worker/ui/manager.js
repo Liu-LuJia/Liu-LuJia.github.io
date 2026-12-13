@@ -66,6 +66,7 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
     setOptions('batch-from',names.tags,'原标签');
   }
   function count(){
+    el('picked').textContent=selected.size;
     el('result-count').textContent='共 '+visible.length+' 篇'+(multi?' · 已选 '+selected.size+' 篇':'');
     el('batch-apply').disabled=!selected.size;
     el('select-none').disabled=!selected.size;
@@ -76,10 +77,10 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
     visible=rows.filter(r=>(!state||(state==='posted'?r.post:state==='draft'?r.draft:r.state===state)) &&
       r.versions.some(v=>(!cat||v.category===cat)&&(!tag||v.tags.includes(tag))));
     visible.sort((a,b)=>(ascending?1:-1)*(key==='title'?compare(a.title,b.title):a[key]-b[key])||compare(a.slug,b.slug));
-    el('direction').textContent=ascending?'升序':'降序';
-    el('batch-bar').hidden=!multi;
+    icon('direction',ascending?'升序，切换为降序':'降序，切换为升序',sort+(ascending?'M19 20V4m-4 4 4-4 4 4':'M19 4v16m-4-4 4 4 4-4'));
+    el('batch-bar').hidden=!multi;el('manager').classList.toggle('selecting',multi);
     el('toggle-multi').setAttribute('aria-pressed',String(multi));
-    el('toggle-multi').textContent=multi?'退出多选':'多选';
+    icon('toggle-multi',multi?'退出多选':'多选',check);
     el('results').replaceChildren(...visible.map((r,i)=>{
       const li=node('li','');
       const title=node(multi?'label':'button',r.title);
@@ -102,7 +103,7 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
     }));
     count();
   }
-  function filter(){selected.clear();render();}
+  function filter(){selected.clear();el('batch-fields').hidden=true;render();chips();}
   function clear(){
     for(const id of ['by-category','by-tags','by-state'])el(id).value='';
     term='';filter();
@@ -132,6 +133,7 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
   function toggleTax(on){
     el('tax-panel').hidden=!on;
     el('show-tax').setAttribute('aria-expanded',String(on));
+    el('chips').hidden=on;
     if(on)taxonomy();
   }
   function batchControls(){
@@ -150,7 +152,7 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
       for(const section of el('library').querySelectorAll(':scope > .list'))section.hidden=true;
       el('manage-tools').hidden=true;el('manager').hidden=false;
       el('order').value='date';ascending=false;multi=mode==='multi';
-      clear();batchControls();toggleTax(mode==='tax');notice('');
+      el('axis').value='category';clear();batchControls();toggleTax(mode==='tax');notice('');
     });
   }
   for(const mode of ['filter','multi','tax'])el(mode+'-open').onclick=()=>open(mode);
@@ -180,7 +182,53 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
   el('toggle-multi').onclick=()=>{multi=!multi;filter();};
   el('select-all').onclick=()=>{visible.forEach(r=>selected.add(r));render();};
   el('select-none').onclick=filter;
-  el('batch-op').onchange=batchControls;
+  const check='M4 4h16v16H4z M8 12l3 3 6-7';
+  const sort='M3 6h10M3 12h7M3 18h4';
+  const funnel='M3 4h18l-7 8v6l-4 2v-8Z';
+  const tag='M3 3h9l9 9-9 9-9-9Z M8 8h.1';
+  function icon(id,title,path){
+    const b=el(id);
+    b.title=title;
+    if(b.tagName==='BUTTON'){
+      b.setAttribute('aria-label',title);
+      b.replaceChildren();
+    }
+    b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>');
+  }
+  for(const id of ['filter-open','filter-icon'])icon(id,'筛选与排序',funnel);
+  for(const id of ['tax-open','show-tax'])icon(id,'分类与标签',tag);
+  icon('multi-open','多选',check);
+  icon('manage-close','返回文章列表','M20 12H4m7-7-7 7 7 7');
+  icon('clear-filters','重置筛选','M4 5v6h6M4 11a8 8 0 1 1 2 7');
+  icon('order-icon','排序依据','M3 6h18M3 12h13M3 18h8');
+  icon('select-all','全选当前结果',check+' M7 1h16v16');
+  icon('select-none','取消选择','M6 6l12 12M18 6 6 18');
+  const paths=['M3 6h7l2 2h9v12H3z',tag+' M14 2h8M18 6V0',tag+' M14 2h8', 'M4 7h16l-4-4M20 17H4l4 4','M12 17V3m-5 5 5-5 5 5M4 15v6h16v-6','M9 4l-6 6 6 6M3 10h10q8 0 8 10','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7'];
+  Array.from(el('batch-op').options).forEach((opt,i)=>{
+    const b=node('button','');
+    b.id='do-'+opt.value;el('quick').append(b);
+    icon(b.id,opt.text,paths[i]);
+    b.onclick=()=>{
+      if(!selected.size)return notice('请先选择文章。');
+      el('batch-op').value=opt.value;batchControls();
+      el('batch-fields').hidden=i>=4;
+      if(i>=4)preview(false);
+      else if(i!==2)el('batch-value').focus();
+    };
+  });
+  function chips(){
+    const key=val('axis'),select=el('by-'+key);
+    el('chips').replaceChildren(...Array.from(select.options).map(opt=>{
+      const b=node('button',opt.text);
+      b.setAttribute('aria-pressed',String(opt.selected));
+      b.onclick=()=>{select.value=opt.value;select.onchange();};
+      return b;
+    }));
+    const active=el('chips').querySelector('[aria-pressed=true]');
+    if(active)el('chips').scrollLeft=active.offsetLeft-20;
+  }
+  el('axis').onchange=()=>{toggleTax(false);chips();};
+
 
   function preview(tax){
     const key=kind(),mode=val('tax-op');

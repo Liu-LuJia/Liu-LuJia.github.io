@@ -94,14 +94,15 @@ try {
       await page.locator('#toggle-multi').click();
       await page.locator('#select-all').click();
       assert.equal(await page.locator('#results input:checked').count(),1);
-      await page.locator('#batch-op').selectOption('tag-add');
+      await page.locator('#do-tag-add').click();
       await page.locator('#batch-value').fill('新增标签');
       await page.locator('#batch-apply').click();
       await page.locator('#impact:modal').waitFor();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.locator('#impact-confirm').click();
       await page.locator('#filter-open').click();
-      await page.locator('#by-tags').selectOption('新增标签',{timeout:5000});
+      await page.locator('#axis').selectOption('tags');
+      await page.locator('#chips button').filter({hasText:'新增标签'}).click({timeout:5000});
       assert.equal(await page.locator('#results li').count(),1);
       await page.locator('#manage-close').click();
       await page.locator('#posts .open-item').click();

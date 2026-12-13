@@ -113,3 +113,27 @@ dialog [data-close] {width:28px;height:28px;padding:0;font-size:19px;line-height
 #impact-info{white-space:pre-line}
 #impact::backdrop{background:#0006}
 @media(max-width:600px){#filters select{flex:1 1 40%;width:40%}.manage-tools button{min-height:34px}}
+
+#manage-tools,#manager-head,#quick,#chips,#tax-names{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none;position:relative}
+#manage-tools{margin:0 4px 0 auto}
+#manage-tools button,#manager-head button,.pick-icon,#quick button{display:grid;place-items:center;flex:none;width:30px;height:30px;min-height:0;padding:0;background:var(--bg);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+#manage-tools button{width:28px;height:28px}
+:is(#manage-tools,#manager-head,#quick) svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pick-icon{position:relative}
+.pick-icon select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.pick-icon:focus-within{outline:2px solid var(--muted);outline-offset:-2px}
+#manager-head{margin:0;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:5px 5px 0 0}
+#order-icon{margin-left:auto}
+#chips{border:1px solid var(--line);border-top:0;padding:4px;gap:3px}
+#chips button,#tax-names button{flex:none;white-space:nowrap;min-height:28px;padding:2px 9px;border:0;font-size:13px}
+#manager .list{margin:0;border-top:0;border-radius:0 0 5px 5px}
+#manager.selecting{padding-bottom:124px}
+#batch-bar{position:fixed;z-index:5;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:5px;border-radius:9px;box-shadow:0 3px 14px #0003;margin:0;width:max-content;max-width:calc(100vw - 16px);display:block}
+#quick{gap:2px}
+#picked{font-size:12px;padding:0 4px}
+#quick button{border-color:transparent;background:transparent}
+#quick #do-delete{color:light-dark(#a52626,#ff9999)}
+#batch-fields{margin:4px 0 0;flex-wrap:nowrap}
+#batch-fields>*{min-width:0;max-width:45%}
+#batch-fields button{flex:none}
+#manager-head button:hover,#manage-tools button:hover,#quick button:hover{background:var(--line)}
