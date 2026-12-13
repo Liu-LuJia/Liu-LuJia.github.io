@@ -101,18 +101,19 @@ async function allowed(request,now,digest){
   return n<=120;
 }
 
-export async function recordVisit({request,env,now,upstream,shortBody,uuid,digest}){
+export async function recordVisit({request,env,now,upstream,shortBody,uuid,digest,check}){
   const ua=request.headers.get('user-agent')||'';
-  if(!ua||bot.test(ua)||request.cf?.botManagement?.verifiedBot||
-    /prefetch|prerender/i.test(['purpose','sec-purpose','x-purpose'].map(k=>request.headers.get(k)).join(' ')))return;
-  if(!await allowed(request,now,digest))return;
+  // CUBOT is a phone brand. Still check the rest of the UA for automation.
+  if(!ua||bot.test(ua.replace(/\bcubot\b/ig,''))||request.cf?.botManagement?.verifiedBot)return 'bot';
+  if(/prefetch|prerender/i.test(['purpose','sec-purpose','x-purpose'].map(k=>request.headers.get(k)).join(' ')))return 'prefetch';
+  if(!await allowed(request,now,digest))return 'limit';
   let input;
-  try{input=JSON.parse(await shortBody(request));}catch{return;}
+  try{input=JSON.parse(await shortBody(request));}catch{return 'invalid';}
   const {page,visitor,event,source}=input??{};
   if(typeof page!=='string'||page.length>98||!sources.has(source)||
-    typeof visitor!=='string'||typeof event!=='string'||!uuid.test(visitor)||!uuid.test(event))return;
+    typeof visitor!=='string'||typeof event!=='string'||!uuid.test(visitor)||!uuid.test(event))return 'invalid';
   const isArticle=article.test(page);
-  if(!isArticle&&!/^\/(?:(?:about|archive|tags|search|rss)\/)?$/.test(page))return;
+  if(!isArticle&&!/^\/(?:(?:about|archive|tags|search|rss)\/)?$/.test(page))return 'path';
   const catalog=isArticle?await titles(env,upstream,now):null;
   const verified=catalog?.data && Object.hasOwn(catalog.data,page);
   if(isArticle && !verified && !catalog.stale){
@@ -120,7 +121,7 @@ export async function recordVisit({request,env,now,upstream,shortBody,uuid,diges
       console.warn({event:'stats_catalog_miss'});
       catalog.warned=true;
     }
-    return;
+    return 'catalog';
   }
   const device=/ipad|tablet|android(?!.*mobile)/i.test(ua)?'平板':/mobile|iphone|ipod/i.test(ua)?'手机':'电脑';
   const code=request.cf?.country;
@@ -159,7 +160,10 @@ export async function recordVisit({request,env,now,upstream,shortBody,uuid,diges
     try{await recover(env,catalog.data,digest,waitFloor);}
     catch{console.warn({event:'stats_recovery_failed'});}
   }
-  if(written[1].meta?.changes===0 || written[1].changes===0)return;
+  if(written[1].meta?.changes===0 || written[1].changes===0){
+    if(check && await stmt('SELECT 1 FROM stats_gate WHERE event=? AND visitor=?',eventKey,id).first())return 'duplicate';
+    return 'limit';
+  }
   return verified?'article':pending?'pending':'page';
 }
 

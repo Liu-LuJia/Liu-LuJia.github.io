@@ -83,15 +83,23 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     catch(err){return json({error:err instanceof EditorError?err.message:'media_index'},err instanceof EditorError?err.status:503);}
   }
   if(path==='/v2/visit'){
-    const revision={'X-Blog-Stats':'catalog-recovery-1'};
+    const revision={'X-Blog-Stats':'visit-delivery-1'};
     if(request.method!=='POST'||origin!==BLOG)return reply(null,403,revision);
-    const headers={...revision,'Access-Control-Allow-Origin':BLOG,Vary:'Origin'};
+    const check=url.searchParams.get('check')==='1';
+    const headers={...revision,'Access-Control-Allow-Origin':BLOG,Vary:'Origin',
+      'Access-Control-Expose-Headers':'X-Blog-Stats, X-Blog-Visit, X-Blog-Reason'};
     try{
-      const result=!readCookie(request,SESSION) && await recordVisit({request,env,now,upstream,shortBody,uuid,digest});
-      headers['X-Blog-Visit']=result||'ignored';
+      const result=readCookie(request,SESSION)?'author':await recordVisit({request,env,now,upstream,shortBody,uuid,digest,check});
+      const counted=['page','article','pending'].includes(result);
+      headers['X-Blog-Visit']=counted?result:'ignored';
+      if(check){
+        if(!counted)headers['X-Blog-Reason']=result;
+        console.info({event:'stats_visit_check',result});
+      }
       return reply(null,204,headers);
     }catch{
       console.warn({event:'stats_write_failed'});
+      headers['X-Blog-Visit']='failed';
       return reply(null,503,headers);
     }
   }

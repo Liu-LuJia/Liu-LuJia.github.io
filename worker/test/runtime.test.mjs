@@ -44,10 +44,13 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   for(const statement of schema.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
   const send=(path,init={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...init});
   const visitor=crypto.randomUUID(),event=crypto.randomUUID();
-  const visit=()=>send('/v2/visit',{method:'POST',headers:{Origin:blog,'User-Agent':'Test Mobile'},
+  const visit=()=>send('/v2/visit?check=1',{method:'POST',headers:{Origin:blog,'User-Agent':'Test Mobile'},
     body:JSON.stringify({page:'/',source:'direct',visitor,event})});
   assert.equal((await send('/v2/editor/stats')).status,401);
-  assert.deepEqual((await Promise.all([visit(),visit()])).map(r=>r.status),[204,204]);
+  const checks=await Promise.all([visit(),visit()]);
+  assert.deepEqual(checks.map(r=>r.status),[204,204]);
+  assert.deepEqual(checks.map(r=>r.headers.get('X-Blog-Reason')||r.headers.get('X-Blog-Visit')).sort(),['duplicate','page']);
+  assert.equal(checks[0].headers.get('Access-Control-Allow-Origin'),blog);
   const start=await send('/v2/login',{method:'POST',headers:{Origin:blog},body:new URLSearchParams({display:crypto.randomUUID()})});
   assert.equal(start.status,303);
   const state=new URL(start.headers.get('location')).searchParams.get('state');

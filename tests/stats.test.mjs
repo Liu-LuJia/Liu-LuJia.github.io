@@ -16,14 +16,58 @@ function setup(t,catalog){
   const get=(path,headers={Cookie:f.session})=>route(new Request(origin+path,{headers}),f.env,upstream);
   const report=async(query='')=>(await get('/v2/editor/stats'+query)).json();
   const visitor=crypto.randomUUID();
-  async function visit(data={},headers={}){
-    const req=new Request(origin+'/v2/visit',{method:'POST',headers:{Origin:blog,'User-Agent':'iPhone Mobile',...headers},
+  async function visit(data={},headers={},check=false){
+    const req=new Request(origin+'/v2/visit'+(check?'?check=1':''),{method:'POST',headers:{Origin:blog,'User-Agent':'iPhone Mobile',...headers},
       body:JSON.stringify({page:'/',source:'direct',visitor,event:crypto.randomUUID(),...data})});
     Object.defineProperty(req,'cf',{value:{country:'SG'}});
     return route(req,f.env,upstream);
   }
   return {...f,report,get,visit,visitor};
 }
+test('device checks distinguish filters and commits without leaking request data',async t=>{
+  const f=setup(t),logs=[];
+  t.mock.method(console,'info',entry=>logs.push(entry));
+  const headers={'CF-Connecting-IP':'192.0.2.19','User-Agent':'Mozilla/5.0 (Linux; Android 11; CUBOT X30) Mobile'};
+  const event=crypto.randomUUID();
+  const first=await f.visit({event},headers,true);
+  assert.equal(first.headers.get('X-Blog-Visit'),'page');
+  assert.equal(first.headers.get('Access-Control-Allow-Origin'),blog);
+  assert.match(first.headers.get('Access-Control-Expose-Headers'),/X-Blog-Visit, X-Blog-Reason/);
+  assert.equal(first.headers.get('Access-Control-Allow-Credentials'),null);
+  assert.equal(first.headers.get('X-Blog-Stats'),'visit-delivery-1');
+  const other=await f.visit({visitor:crypto.randomUUID()},headers);
+  assert.equal(other.headers.get('X-Blog-Visit'),'page');
+  assert.deepEqual(logs,[{event:'stats_visit_check',result:'page'}]);
+  for(const [data,options,reason] of [
+    [{event},headers,'duplicate'],[{}, {Cookie:f.session},'author'],
+    [{},{'User-Agent':'Android CUBOT Googlebot'},'bot'],[{},{Purpose:'prefetch'},'prefetch'],
+    [{visitor:'damaged'},headers,'invalid'],[{page:'/admin/'},headers,'path'],
+    [{page:'/posts/missing/'},headers,'catalog']
+  ]){
+    const res=await f.visit(data,options,true);
+    assert.equal(res.headers.get('X-Blog-Visit'),'ignored');
+    assert.equal(res.headers.get('X-Blog-Reason'),reason);
+    assert.deepEqual(logs.at(-1),{event:'stats_visit_check',result:reason});
+  }
+  assert.deepEqual((await f.report()).current,{uv:2,pv:2});
+  const rejected=await f.visit({},{Origin:'null'},true);
+  assert.equal(rejected.status,403);
+  assert.equal(rejected.headers.get('Access-Control-Allow-Origin'),null);
+});
+test('write failure rolls back and retry with the same event counts once',async t=>{
+  const f=setup(t),logs=[];
+  t.mock.method(console,'warn',entry=>logs.push(entry));
+  const data={event:crypto.randomUUID()};
+  f.sql.exec("CREATE TRIGGER fail BEFORE INSERT ON stats_counts BEGIN SELECT RAISE(ABORT,'sensitive'); END");
+  const failed=await f.visit(data);
+  assert.equal(failed.status,503);
+  assert.equal(failed.headers.get('X-Blog-Visit'),'failed');
+  assert.deepEqual(logs,[{event:'stats_write_failed'}]);
+  assert.deepEqual((await f.report()).current,{uv:0,pv:0});
+  f.sql.exec('DROP TRIGGER fail');
+  await f.visit(data);await f.visit(data);
+  assert.deepEqual((await f.report()).current,{uv:1,pv:1});
+});
 test('cold outage preserves totals and repairs verified ranks once after retry',async t=>{
   const logs=[];
   t.mock.method(console,'warn',entry=>logs.push(entry));
@@ -139,6 +183,8 @@ test('replays, automation, invalid paths, author cookies and rate limiting',asyn
   assert.equal((await f.report()).total.pv,1);
   const ip='192.0.2.32';
   for(let i=0;i<33;i++)await f.visit({},{'CF-Connecting-IP':ip});
+  t.mock.method(console,'info',()=>{});
+  assert.equal((await f.visit({},{},true)).headers.get('X-Blog-Reason'),'limit');
   assert.equal((await f.report('?summary=1')).pv,30);
   for(const table of ['stats_counts','stats_gate','stats_days','stats_unique']){
     const stored=JSON.stringify(f.sql.prepare('SELECT * FROM '+table).all());

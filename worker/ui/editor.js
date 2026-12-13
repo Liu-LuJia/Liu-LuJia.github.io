@@ -206,6 +206,12 @@ async function list(id,offset=0){
 }
 const manager=setupManager({el,api,action,notice,openDoc,library,trackDeployment});
 let lastStats=0;
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && !el('library').hidden){
+    lastStats=0;
+    void refreshStats();
+  }
+});
 async function refreshStats(){
   if(Date.now()-lastStats<30000)return;
   lastStats=Date.now();
