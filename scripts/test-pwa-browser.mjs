@@ -377,6 +377,29 @@ try{
       await page.locator('#completionToggle').click();await page.reload();
       assert.equal(await page.locator('#completionToggle').getAttribute('aria-pressed'),'true');
       await page.locator('#completionToggle').click();assert.equal(await page.locator('#completionToggle').getAttribute('aria-pressed'),'false');
+      // Section edits are staged until Save and do not change other chapters.
+      const beforeEdit=await page.evaluate(()=>JSON.parse(localStorage.getItem('recite-library-v2')).docs.find(d=>d.title==='PWA 测试'));
+      await page.locator('#editSection').click();await page.locator('#sectionEditDialog').waitFor();
+      assert.equal(await page.locator('#sectionEditSource').inputValue(),'甲乙');
+      await page.locator('#sectionEditSource').fill('放弃修改');
+      await page.locator('#sectionEditCancel').click();
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('recite-library-v2')).docs.find(d=>d.title==='PWA 测试')),beforeEdit);
+      await page.locator('#editSection').click();await page.locator('#sectionEditSource').fill('   ');
+      assert.equal(await page.locator('#sectionEditOK').isDisabled(),true);
+      await page.locator('#sectionEditSource').fill('甲乙修订');
+      await page.locator('#sectionEditSource').press('End');await page.keyboard.press('ArrowLeft');await page.keyboard.press('Space');
+      assert.equal(await page.locator('#sectionEditSource').inputValue(),'甲乙修 订');
+      assert.equal(await page.locator('#position').textContent(),(beforeEdit.chapters[0].step+1)+'/9');
+      await page.locator('#sectionEditSource').fill('甲乙修订');
+      await page.locator('#sectionEditOK').click();await page.locator('#sectionEditDialog').waitFor({state:'hidden'});
+      const afterEdit=await page.evaluate(()=>JSON.parse(localStorage.getItem('recite-library-v2')).docs.find(d=>d.title==='PWA 测试'));
+      assert.equal(afterEdit.text,'甲乙修订\n〔分节〕\n丙丁');
+      assert.deepEqual(afterEdit.chapters,[{...beforeEdit.chapters[0],text:'甲乙修订'},beforeEdit.chapters[1]]);
+      await page.reload();assert.equal(await page.locator('#position').textContent(),(beforeEdit.chapters[0].step+1)+'/9');
+      await page.locator('#editSection').click();assert.equal(await page.locator('#sectionEditSource').inputValue(),'甲乙修订');
+      await page.keyboard.press('Escape');await page.locator('#sectionEditDialog').waitFor({state:'hidden'});
+      await page.locator('#back').click();await page.locator('#chapters').waitFor();
+      await page.locator('#edit').click();assert.equal(await page.locator('#source').inputValue(),'甲乙修订\n〔分节〕\n丙丁');
       await page.locator('#back').click();await page.locator('#chapters').waitFor();
       assert.equal(await page.locator('#chapterInfo').textContent(),'0/2 节完成');
 
@@ -423,6 +446,19 @@ try{
       const restoredDoc=restored.docs.find(d=>d.title==='PWA 测试'&&d.id!==beforeMove.id);
       const restoredLeaf=restored.folders.find(f=>f.id===restoredDoc.folderId);
       assert.equal(restoredLeaf.name,'细胞');assert.notEqual(restoredLeaf.id,leaf.id);assert.deepEqual(restoredDoc.chapters,beforeMove.chapters);
+      // A longer edit in automatic mode freezes the original chapter boundaries.
+      const first='甲'.repeat(400),second='乙'.repeat(60);
+      const autoDoc={id:'fixture-auto',title:'自动拆分编辑测试',text:first+second,split:'400',chapters:[{text:first,step:3,done:true,seed:123},{text:second,step:5,done:false,seed:456}],last:0};
+      await page.locator('#file').setInputFiles({name:'auto.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({docs:[autoDoc]}))});
+      await openRow(autoDoc.title);await page.locator('#chapterList .list-row').first().click();
+      await page.locator('#editSection').click();await page.locator('#sectionEditSource').fill('新'+first);await page.locator('#sectionEditOK').click();
+      await page.locator('#sectionEditDialog').waitFor({state:'hidden'});
+      const autoEdited=await page.evaluate(()=>JSON.parse(localStorage.getItem('recite-library-v2')).docs.find(d=>d.title==='自动拆分编辑测试'));
+      assert.equal(autoEdited.split,'manual');assert.equal(autoEdited.text,'新'+first+'\n〔分节〕\n'+second);
+      assert.deepEqual(autoEdited.chapters,[{...autoDoc.chapters[0],text:'新'+first},autoDoc.chapters[1]]);
+      await page.reload();assert.equal(await page.locator('#navChapterCount').textContent(),'· 1/2节');
+      assert.equal(await page.locator('#position').textContent(),'4/9');
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('recite-library-v2')).docs.find(d=>d.title==='自动拆分编辑测试').chapters),autoEdited.chapters);
       assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
       const blog=await context.newPage();await blog.goto(site);
       await blog.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL===location.origin+'/sw.js');
