@@ -8,11 +8,41 @@ const labels=(doc,key)=>key==='tags'?doc.tags:[doc.category].filter(Boolean);
 const has=(row,key,name)=>row.versions.some(v=>labels(v,key).includes(name));
 const version=row=>({slug:row.slug,baseSha:row.post?.baseSha??null,revision:row.draft?.revision??0});
 
+// Keep the arrow outside the scrolling viewport. Compare against full width
+// so that the arrow itself cannot cause permanent overflow after a resize.
+function horizontalStrip(strip,arrow){
+  let backward=false;
+  function sync(){
+    const max=strip.scrollWidth-strip.clientWidth;
+    const extra=arrow.hidden?0:arrow.offsetWidth;
+    arrow.hidden=max<=extra+1;
+    if(arrow.hidden||strip.scrollLeft<=1)backward=false;
+    else if(strip.scrollLeft>=max-1)backward=true;
+    arrow.classList.toggle('backward',backward);
+    arrow.title=backward?'向左滚动':'向右滚动';
+    arrow.setAttribute('aria-label',arrow.title);
+  }
+  arrow.onclick=()=>strip.scrollBy({
+    left:(backward?-1:1)*Math.max(80,strip.clientWidth*.8),
+    behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+  });
+  strip.addEventListener('wheel',event=>{
+    if(event.ctrlKey||event.shiftKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
+    const before=strip.scrollLeft;
+    const unit=event.deltaMode===1?16:event.deltaMode===2?strip.clientWidth:1;
+    strip.scrollLeft+=event.deltaY*unit;
+    if(strip.scrollLeft!==before)event.preventDefault();
+  },{passive:false});
+  strip.addEventListener('scroll',sync,{passive:true});
+  new ResizeObserver(sync).observe(strip);
+  return sync;
+}
+
 export function setupManager({el,api,action,notice,openDoc,library,trackDeployment}){
   let rows=[],visible=[],names={},multi=false,ascending=false,term='',plan;
   const selected=new Set();
   const val=id=>el(id).value;
-  const kind=()=>val('tax-type');
+  const kind=()=>val('axis');
   const setOptions=(id,values,first)=>{
     el(id).replaceChildren(...(first?[new Option(first,'')]:[]),...values.map(v=>new Option(v,v)));
   };
@@ -69,7 +99,13 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
     el('picked').textContent=selected.size;
     el('result-count').textContent='共 '+visible.length+' 篇'+(multi?' · 已选 '+selected.size+' 篇':'');
     el('batch-apply').disabled=!selected.size;
-    el('select-none').disabled=!selected.size;
+    const all=visible.length>0&&selected.size===visible.length;
+    const toggle=el('select-all');
+    toggle.disabled=!visible.length;
+    toggle.title=all?'取消全选':'全选当前结果';
+    toggle.setAttribute('aria-label',toggle.title);
+    toggle.setAttribute('aria-pressed',String(all));
+    if(!selected.size)el('batch-fields').hidden=true;
   }
   function render(){
     const key=val('order'),state=val('by-state');
@@ -110,31 +146,11 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
   }
   function taxControls(){
     const op=val('tax-op');
-    el('tax-actions').hidden=!term;
+
     el('tax-name').textContent=term;
     el('tax-new').hidden=op!=='rename';
     el('tax-target').hidden=op!=='merge';
     setOptions('tax-target',names[kind()].filter(t=>t!==term),'选择目标');
-  }
-  function taxonomy(){
-    const key=kind();
-    el('tax-total').textContent='共 '+names[key].length+' 个 · 点击查看关联文章';
-    el('tax-names').replaceChildren(...names[key].map(name=>{
-      const b=node('button',name+' '+rows.filter(r=>has(r,key,name)).length);
-      b.setAttribute('aria-pressed',String(term===name));
-      b.onclick=()=>{
-        clear();term=name;el('by-'+key).value=name;el('tax-new').value='';
-        taxonomy();filter();
-      };
-      return b;
-    }));
-    taxControls();
-  }
-  function toggleTax(on){
-    el('tax-panel').hidden=!on;
-    el('show-tax').setAttribute('aria-expanded',String(on));
-    el('chips').hidden=on;
-    if(on)taxonomy();
   }
   function batchControls(){
     const op=val('batch-op');
@@ -145,25 +161,20 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
     input.value='';
     setOptions('names',names[op==='category'?'category':'tags']);
   }
-  function open(mode){
+  function open(){
     action(async()=>{
       notice('正在读取分类和标签…');
       try{await load();}catch(e){notice('列表读取失败：'+e.message);return;}
       for(const section of el('library').querySelectorAll(':scope > .list'))section.hidden=true;
       el('manage-tools').hidden=true;el('manager').hidden=false;
-      el('order').value='date';ascending=false;multi=mode==='multi';
-      el('axis').value='category';clear();batchControls();toggleTax(mode==='tax');notice('');
+      el('order').value='date';ascending=false;multi=false;
+      el('axis').value='category';clear();batchControls();notice('');
     });
   }
-  for(const mode of ['filter','multi','tax'])el(mode+'-open').onclick=()=>open(mode);
+  el('manage-open').onclick=open;
   el('manage-close').onclick=()=>action(library);
-  el('show-tax').onclick=()=>toggleTax(el('tax-panel').hidden);
-  el('tax-type').onchange=()=>{clear();taxonomy();};
   el('tax-op').onchange=taxControls;
-  el('clear-filters').onclick=()=>{clear();taxonomy();};
-  for(const id of ['by-category','by-tags','by-state'])el(id).onchange=()=>{
-    term='';taxonomy();filter();
-  };
+  el('clear-filters').onclick=clear;
   el('direction').onclick=()=>{ascending=!ascending;render();};
   el('order').onchange=()=>action(async()=>{
     if(val('order')==='modified'){
@@ -180,8 +191,11 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
     ascending=val('order')==='title';render();
   });
   el('toggle-multi').onclick=()=>{multi=!multi;filter();};
-  el('select-all').onclick=()=>{visible.forEach(r=>selected.add(r));render();};
-  el('select-none').onclick=filter;
+  el('select-all').onclick=()=>{
+    if(selected.size===visible.length)selected.clear();
+    else visible.forEach(r=>selected.add(r));
+    render();
+  };
   const check='M4 4h16v16H4z M8 12l3 3 6-7';
   const sort='M3 6h10M3 12h7M3 18h4';
   const funnel='M3 4h18l-7 8v6l-4 2v-8Z';
@@ -195,14 +209,12 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
     }
     b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>');
   }
-  for(const id of ['filter-open','filter-icon'])icon(id,'筛选与排序',funnel);
-  for(const id of ['tax-open','show-tax'])icon(id,'分类与标签',tag);
-  icon('multi-open','多选',check);
+  icon('filter-icon','筛选类别',funnel);
+  icon('manage-open','编辑文章列表','M13 5H4v15h15v-9M9 15l1-4L19 2l3 3-9 9-4 1ZM17 4l3 3');
   icon('manage-close','返回文章列表','M20 12H4m7-7-7 7 7 7');
   icon('clear-filters','重置筛选','M4 5v6h6M4 11a8 8 0 1 1 2 7');
   icon('order-icon','排序依据','M3 6h18M3 12h13M3 18h8');
   icon('select-all','全选当前结果',check+' M7 1h16v16');
-  icon('select-none','取消选择','M6 6l12 12M18 6 6 18');
   const paths=['M3 6h7l2 2h9v12H3z',tag+' M14 2h8M18 6V0',tag+' M14 2h8', 'M4 7h16l-4-4M20 17H4l4 4','M12 17V3m-5 5 5-5 5 5M4 15v6h16v-6','M9 4l-6 6 6 6M3 10h10q8 0 8 10','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7'];
   Array.from(el('batch-op').options).forEach((opt,i)=>{
     const b=node('button','');
@@ -216,18 +228,43 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
       else if(i!==2)el('batch-value').focus();
     };
   });
+  const strip=el('chips');
+  const syncArrow=horizontalStrip(strip,el('chip-arrow'));
   function chips(){
-    const key=val('axis'),select=el('by-'+key);
-    el('chips').replaceChildren(...Array.from(select.options).map(opt=>{
+    const key=kind(),select=el('by-'+key);
+    term=key==='state'?'':select.value;
+    el('tax-panel').hidden=!term||multi;
+    el('tax-actions').hidden=true;
+    el('tax-edit').setAttribute('aria-expanded','false');
+    el('tax-edit').textContent=key==='category'?'管理分类':'管理标签';
+    el('tax-new').value='';
+    el('tax-op').value='rename';
+    const totals=new Map();
+    if(key!=='state'){
+      for(const row of rows){
+        const values=new Set(row.versions.flatMap(doc=>labels(doc,key)));
+        for(const v of values)totals.set(v,(totals.get(v)||0)+1);
+      }
+    }
+    strip.replaceChildren(...Array.from(select.options).map(opt=>{
       const b=node('button',opt.text);
+      if(key!=='state')b.append(node('span',opt.value?totals.get(opt.value):rows.length));
       b.setAttribute('aria-pressed',String(opt.selected));
-      b.onclick=()=>{select.value=opt.value;select.onchange();};
+      b.onclick=()=>{select.value=opt.value;filter();};
       return b;
     }));
-    const active=el('chips').querySelector('[aria-pressed=true]');
-    if(active)el('chips').scrollLeft=active.offsetLeft-20;
+    syncArrow();
+    const active=strip.querySelector('[aria-pressed=true]');
+    if(active)strip.scrollLeft=active.offsetLeft-20;
+    syncArrow();
   }
-  el('axis').onchange=()=>{toggleTax(false);chips();};
+  el('axis').onchange=chips;
+  el('tax-edit').onclick=()=>{
+    const show=el('tax-actions').hidden;
+    el('tax-actions').hidden=!show;
+    el('tax-edit').setAttribute('aria-expanded',String(show));
+    if(show)taxControls();
+  };
 
 
   function preview(tax){

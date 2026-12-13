@@ -94,14 +94,11 @@ dialog [data-close] {width:28px;height:28px;padding:0;font-size:19px;line-height
 }
 #deployment, #reauth { margin: 5px 0; color: var(--muted); }
 
-.manage-tools,#tax-names{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.manage-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
 .manage-tools>*{max-width:100%;min-width:0;overflow-wrap:anywhere}
 .manage-tools select,.manage-tools input{border:1px solid var(--line);border-radius:5px;background:var(--bg);color:inherit;font:inherit;min-height:32px;padding:4px 7px;max-width:min(100%,17rem)}
 .manage-tools input{flex:1 1 8rem;width:9rem}
 #manager button[aria-pressed=true],#manager button[aria-expanded=true]{background:var(--button);color:var(--on)}
-#tax-panel{padding:0 9px;background:var(--panel)}
-#tax-panel button{background:var(--bg);border:1px solid var(--line);padding:4px 9px;border-radius:5px;overflow-wrap:anywhere}
-#tax-names{max-height:26vh;overflow:auto}
 #results li{display:flex;align-items:center;gap:8px}
 #results label,#results button{flex:1;min-width:0;overflow-wrap:anywhere;padding:4px 0;cursor:pointer}
 #results input{width:18px;height:18px;accent-color:var(--button)}
@@ -114,7 +111,7 @@ dialog [data-close] {width:28px;height:28px;padding:0;font-size:19px;line-height
 #impact::backdrop{background:#0006}
 @media(max-width:600px){#filters select{flex:1 1 40%;width:40%}.manage-tools button{min-height:34px}}
 
-#manage-tools,#manager-head,#quick,#chips,#tax-names{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none;position:relative}
+#manage-tools,#manager-head,#quick,#chips{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none;position:relative}
 #manage-tools{margin:0 4px 0 auto}
 #manage-tools button,#manager-head button,.pick-icon,#quick button{display:grid;place-items:center;flex:none;width:30px;height:30px;min-height:0;padding:0;background:var(--bg);border:1px solid var(--line);border-radius:4px;cursor:pointer}
 #manage-tools button{width:28px;height:28px}
@@ -124,8 +121,23 @@ dialog [data-close] {width:28px;height:28px;padding:0;font-size:19px;line-height
 .pick-icon:focus-within{outline:2px solid var(--muted);outline-offset:-2px}
 #manager-head{margin:0;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:5px 5px 0 0}
 #order-icon{margin-left:auto}
-#chips{border:1px solid var(--line);border-top:0;padding:4px;gap:3px}
-#chips button,#tax-names button{flex:none;white-space:nowrap;min-height:28px;padding:2px 9px;border:0;font-size:13px}
+#chip-row,.result-heading{display:flex;align-items:center;background:var(--bg);border:1px solid var(--line);border-top:0;padding:4px}
+#chips{flex:1;min-width:0;gap:3px}
+#chips span{font-size:12px;margin-left:5px;opacity:.8}
+#chip-arrow{display:grid;place-items:center;flex:none;border-radius:50%;width:28px;height:28px;padding:0}
+#chip-arrow svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;width:16px;height:16px}
+#chip-arrow.backward svg{transform:rotate(180deg)}
+.result-heading{background:var(--panel);justify-content:space-between;padding:4px 10px;gap:6px;min-height:34px}
+.result-heading h2{margin:0;font-size:13px;color:var(--muted);font-weight:500;overflow-wrap:anywhere}
+#tax-panel{flex:none}
+#tax-edit{padding:2px 8px;font-size:12px}
+#tax-actions{margin:0;border:1px solid var(--line);border-top:0;padding:5px 8px}
+#tax-name{font-size:13px;max-width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tax-actions select,#tax-actions input{max-width:36%;width:auto;min-height:30px}
+#tax-actions input{flex:1 1 70px}
+#tax-actions button{flex:none}
+#quick #select-all[aria-pressed=true]{background:var(--button);color:var(--on)}
+#chips button{flex:none;white-space:nowrap;min-height:28px;padding:2px 9px;border:0;font-size:13px}
 #manager .list{margin:0;border-top:0;border-radius:0 0 5px 5px}
 #manager.selecting{padding-bottom:124px}
 #batch-bar{position:fixed;z-index:5;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:5px;border-radius:9px;box-shadow:0 3px 14px #0003;margin:0;width:max-content;max-width:calc(100vw - 16px);display:block}
