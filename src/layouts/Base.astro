@@ -80,8 +80,22 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
         button?.setAttribute('aria-pressed', String(dark));
         button?.setAttribute('aria-label', dark ? '切换浅色模式' : '切换深色模式');
       };
+      function bindTabWheel() {
+        const tabs = document.querySelector<HTMLElement>('.category-tabs');
+        if (!tabs) return;
+        tabs.addEventListener('wheel', event => {
+          // Leave zoom, trackpad horizontal gestures and page scrolling at the edges native.
+          if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY || !event.cancelable) return;
+          const before = tabs.scrollLeft;
+          const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? tabs.clientWidth : 1;
+          tabs.scrollLeft += event.deltaY * unit;
+          if (tabs.scrollLeft !== before) event.preventDefault();
+        }, { passive: false });
+      }
       sync();
+      bindTabWheel();
       document.addEventListener('astro:after-swap', sync);
+      document.addEventListener('astro:after-swap', bindTabWheel);
       document.addEventListener('click', event => {
         if (!(event.target instanceof Element) || !event.target.closest('#theme-toggle')) return;
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';

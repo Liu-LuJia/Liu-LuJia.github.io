@@ -9,6 +9,27 @@ import { chromium } from 'playwright-core';
 import { fixture, origin as api } from '../tests/helpers/editor-fixture.mjs';
 import worker from '../public/downloads/blog-worker.mjs';
 
+async function checkTabWheel(page) {
+  const result = await page.locator('.category-tabs').evaluate(tabs => {
+    const spacer = document.createElement('div');
+    spacer.style.flex = '0 0 1800px';
+    tabs.append(spacer);
+    const wheel = (deltaY, options={}) => {
+      const e = new WheelEvent('wheel', {deltaY, bubbles:true, cancelable:true, ...options});
+      tabs.firstElementChild.dispatchEvent(e);
+      return [tabs.scrollLeft, e.defaultPrevented];
+    };
+    tabs.scrollLeft = 0;
+    const steps = [wheel(-50), wheel(50), wheel(50,{ctrlKey:true}), wheel(50,{deltaX:20}), wheel(-50)];
+    tabs.scrollLeft = tabs.scrollWidth;
+    const edge = wheel(50)[1];
+    spacer.remove();
+    tabs.scrollLeft = 0;
+    return {steps,edge};
+  });
+  assert.deepEqual(result,{steps:[[0,false],[50,true],[50,false],[50,false],[0,true]],edge:false});
+}
+
 const site='https://liu-lujia.github.io', git='https://github.com';
 const hosts=[site,api,git].map(u=>new URL(u).hostname);
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.json':'application/json'};
@@ -83,6 +104,7 @@ try{
       const theme=await page.locator('html').getAttribute('data-theme');assert.notEqual(theme,initialTheme);
       await page.locator('header nav a[href="/archive/"]').click();
       await page.locator('.archive-group').waitFor();
+      await checkTabWheel(page);
       const firstPost=page.locator('.archive-group li a').first();
       const searchTerm=await firstPost.count()?(await firstPost.textContent()).trim().slice(0,12):'Markdown';
       if(await firstPost.count()){
@@ -118,6 +140,7 @@ try{
       await page.locator('header nav a[href="/tags/"]').click();await page.locator('.tag-directory').waitFor();
       await page.locator('header nav a[href="/"]').click();await page.locator('#sort-posts[data-ready]').waitFor();
       assert.equal(await page.locator('html').getAttribute('data-theme'),theme);
+      await checkTabWheel(page);
       await page.locator('#sort-posts').click();assert.equal(await page.locator('#sort-posts').getAttribute('aria-pressed'),'true');
       await page.locator('[data-toggle-search]').click();await page.locator('#header-search-input').fill(searchTerm);
       await page.waitForFunction(()=>/找到|没有/.test(document.querySelector('.search-status').textContent));
