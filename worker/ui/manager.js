@@ -49,7 +49,7 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
   const chunks=(items,size=8)=>Array.from({length:Math.ceil(items.length/size)},(_,i)=>items.slice(i*size,(i+1)*size));
   function reset(){
     for(const section of el('library').querySelectorAll(':scope > .list'))section.hidden=false;
-    el('manager').hidden=true;
+    el('visit-summary').hidden=false;el('manager').hidden=true;
     el('impact').close();
     rows=[];visible=[];plan=null;selected.clear();
   }
@@ -166,7 +166,7 @@ export function setupManager({el,api,action,notice,openDoc,library,trackDeployme
       notice('正在读取分类和标签…');
       try{await load();}catch(e){notice('列表读取失败：'+e.message);return;}
       for(const section of el('library').querySelectorAll(':scope > .list'))section.hidden=true;
-      el('manage-tools').hidden=true;el('manager').hidden=false;
+      el('visit-summary').hidden=true;el('manage-tools').hidden=true;el('manager').hidden=false;
       el('order').value='date';ascending=false;multi=false;
       el('axis').value='category';clear();batchControls();notice('');
     });

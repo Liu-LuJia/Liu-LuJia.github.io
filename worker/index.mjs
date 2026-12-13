@@ -1,3 +1,4 @@
+import {recordVisit,report} from './stats.mjs';
 import { editorAPI, EditorError } from './editor.mjs';
 
 import {publicMedia,authorMedia} from './media.mjs';
@@ -65,7 +66,18 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     try{return await publicMedia(path.slice(7),env,upstream);}
     catch(err){return json({error:err instanceof EditorError?err.message:'media_index'},err instanceof EditorError?err.status:503);}
   }
-  // Only this display-only endpoint allows a cross-origin response. It accepts no credentials.
+  if(path==='/v2/visit'){
+    if(request.method!=='POST'||origin!==BLOG)return reply(null,403);
+    const headers={'Access-Control-Allow-Origin':BLOG,Vary:'Origin'};
+    try{
+      if(!readCookie(request,SESSION))await recordVisit({request,env,now,upstream,shortBody,uuid,digest});
+      return reply(null,204,headers);
+    }catch{
+      console.warn({event:'stats_write_failed'});
+      return reply(null,503,headers);
+    }
+  }
+  // Display-only status accepts no credentials.
   if (path === '/v2/display' && request.method === 'POST') {
     if (origin !== BLOG) return json({error:'origin'},403);
     const id = await shortBody(request);
@@ -94,18 +106,19 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     return callback(request, env, upstream, now);
   }
   const editor = path.startsWith('/v2/editor/');
-  if (!editor && !['/v2/author','/v2/session','/v2/logout','/v2/author.js','/v2/author.css','/v2/preview-worker.js'].includes(path)) return json({error:'not_found'},404);
+  if (!editor && !['/v2/stats','/v2/stats.js','/v2/author','/v2/session','/v2/logout','/v2/author.js','/v2/author.css','/v2/preview-worker.js'].includes(path)) return json({error:'not_found'},404);
   if (!editor && request.method !== (path === '/v2/logout' ? 'POST' : 'GET')) return json({error:'method'},405);
   if ((origin && origin !== API) || (request.method !== 'GET' && origin !== API)) return json({error:'origin'},403);
-  const renew = path==='/v2/author' || (editor && !path.startsWith('/v2/editor/deployment/'));
+  const renew = path==='/v2/author' || path==='/v2/stats' || (editor && !path.startsWith('/v2/editor/deployment/'));
   const session = await ownerSession(request,db,now,renew);
-  if (!session) return path === '/v2/author' ? page('作者会话已结束','<p>请从博客作者页重新登录。</p>',401) : json({error:'unauthorized'},401);
+  if (!session) return (path === '/v2/author'||path==='/v2/stats') ? page('作者会话已结束','<p>请从博客作者页重新登录。</p>',401) : json({error:'unauthorized'},401);
   if (path === '/v2/session') return json({githubUserId:OWNER_ID,login:OWNER,expiresAt:new Date(session.expires*1000).toISOString()});
   if (editor) {
     try {
       const csrf = await digest('author-editor-v2.2:' + readCookie(request,SESSION));
       const resource=path.slice('/v2/editor/'.length);
       const context={path:resource,request,env,upstream,csrf,owner:OWNER_ID};
+      if(resource==='stats' && request.method==='GET')return await report({env,upstream,now,url,json});
       if(resource==='media' || resource.startsWith('media/')){
         if(request.method!=='GET' && request.headers.get('X-Blog-CSRF')!==csrf)throw new EditorError(403,'csrf');
         const result=await authorMedia(context);
@@ -126,10 +139,11 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
     response.headers.append('Set-Cookie',cookie(SESSION,'',0));
     return response;
   }
+  if(path==='/v2/stats.js')return reply(assets.statsJs,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/author.js') return reply(assets.js,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/preview-worker.js') return reply(assets.preview,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/author.css') return reply(assets.css,200,{'Content-Type':'text/css;charset=utf-8'});
-  return reply(assets.html,200,{'Content-Type':'text/html;charset=utf-8',
+  return reply(path==='/v2/stats'?assets.statsHtml:assets.html,200,{'Content-Type':'text/html;charset=utf-8',
     'Content-Security-Policy':"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
 }
 // Log only labels chosen by this module, a fresh diagnostic ID and numeric HTTP status.

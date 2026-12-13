@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>访问统计 · Lujia</title>
+<link rel="stylesheet" href="/v2/author.css">
+<script defer src="/v2/stats.js"></script>
+</head>
+<body class="stats">
+<header><div><a class="button-link" href="/v2/author" title="返回文章管理" aria-label="返回文章管理">←</a><strong>访问统计</strong></div>
+<div><small>UTC+8</small><button id="switch" aria-label="切换明暗主题">◐</button></div></header>
+<main>
+<div class="metrics">
+<section><small>今日访客 UV</small><strong id="today-uv">—</strong></section>
+<section><small>今日浏览 PV</small><strong id="today-pv">—</strong></section>
+<section><small>累计访客 UV</small><strong id="all-uv">—</strong></section>
+<section><small>累计浏览 PV</small><strong id="all-pv">—</strong></section>
+</div>
+<div id="period"><button data-days="7">近 7 天</button><button data-days="30">近 30 天</button><button data-days="90">近 90 天</button><button id="custom">自定义</button></div>
+<form id="dates" hidden><input aria-label="开始日期" type="date" id="start" required> 至 <input aria-label="结束日期" type="date" id="end" required><button>查询</button></form>
+<p id="stats-status" role="status">正在读取…</p>
+<a id="again" href="https://liu-lujia.github.io/admin/" hidden>重新登录</a>
+<div id="report" hidden>
+<section class="stats-card">
+<h2>访问趋势 <span id="range"></span></h2>
+<div class="chart-info"><span class="legend uv">访客 UV</span><span class="legend pv">浏览 PV</span><output id="point"></output></div>
+<svg id="trend" role="img" aria-label="每日访客和浏览量折线图"></svg>
+<input type="range" id="cursor" min="0" aria-label="查看每日数值">
+</section>
+<div class="stats-grid">
+<section class="stats-card"><h2>热门文章 <small>前 15 · PV</small></h2><ol id="posts-rank"></ol></section>
+<section class="stats-card"><h2>访问来源 <small>PV</small></h2><ol id="source-rank"></ol></section>
+<section class="stats-card"><h2>设备类型 <small>PV</small></h2><ol id="device-rank"></ol></section>
+<section class="stats-card"><h2>国家或地区 <small>PV</small></h2><ol id="country-rank"></ol></section>
+</div></div>
+<p class="stats-note" id="since"></p>
+<p class="stats-note">UV 按浏览器随机标识在所选时段内去重，跨设备或清除存储可能重复。PV 按实际显示的页面计次，含刷新和返回。已过滤常见机器人和可识别的作者访问。明细可查最近 365 天。</p>
+</main></body></html>

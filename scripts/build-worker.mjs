@@ -12,7 +12,9 @@ async function bundle(input,format,plugins=[]) {
 }
 const [js, preview]=await Promise.all(['editor','preview-worker'].map(name=>bundle('worker/ui/'+name+'.js','iife')));
 const [html,css]=await Promise.all(['html','css'].map(ext=>readFile('worker/ui/editor.'+ext,'utf8')));
-const assets=JSON.stringify({js,preview,html,css});
+const statsHtml=await readFile('worker/ui/stats.html','utf8');
+const statsJs=await bundle('worker/ui/stats.js','iife');
+const assets=JSON.stringify({js,preview,html,css,statsHtml,statsJs});
 const entry='virtual:complete-worker';
 const plugin={name:'embedded-editor',resolveId(id){if(id===entry)return '\0'+entry;},
   load(id){if(id==='\0'+entry)return 'import {createWorker} from '+JSON.stringify(resolve('worker/index.mjs').replaceAll('\\','/'))+';export default createWorker('+assets+');';}};
