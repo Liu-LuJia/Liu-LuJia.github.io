@@ -4,11 +4,13 @@ import {fixture,origin} from './helpers/editor-fixture.mjs';
 import {route} from '../worker/index.mjs';
 
 const blog='https://liu-lujia.github.io';
-function setup(t){
+function setup(t,catalog){
   const f=fixture();
   t.after(()=>f.sql.close());
-  const upstream=async url=>{
+  const upstream=async (url,init)=>{
     assert.equal(url,blog+'/post-titles.json');
+    assert.equal(init.redirect,'manual');
+    if(catalog)return catalog();
     return Response.json({'/posts/sample/':'Sample'});
   };
   const get=(path,headers={Cookie:f.session})=>route(new Request(origin+path,{headers}),f.env,upstream);
@@ -22,6 +24,27 @@ function setup(t){
   }
   return {...f,report,get,visit,visitor};
 }
+test('catalog failures log safe stages, reject redirects and recover without caching failures',async t=>{
+  const logs=[];
+  t.mock.method(console,'warn',entry=>logs.push(entry));
+  const responses=[
+    ()=>{throw Error('private details');},
+    ()=>Response.redirect('https://example.org/private'),
+    ()=>new Response(null,{status:503}),
+    ()=>new Response('private details'),
+    ()=>Response.json([]),
+    ()=>Response.json({'/posts/sample/':'Sample'})
+  ];
+  const f=setup(t,()=>responses.shift()());
+  const post={page:'/posts/sample/',event:crypto.randomUUID()};
+  for(const [stage,status] of [['fetch',undefined],['redirect',302],['http',503],['parse',200],['format',200]]){
+    assert.equal((await f.visit(post)).status,503);
+    assert.deepEqual(logs.splice(0),[{event:'stats_catalog_failed',stage,status},{event:'stats_write_failed'}]);
+  }
+  assert.equal((await f.report()).total.pv,0);
+  assert.equal((await f.visit(post)).status,204);
+  assert.deepEqual((await f.report()).posts,[{label:post.page,pv:1,title:'Sample'}]);
+});
 test('statistics are owner-only, no cross-site reads or fabricated history',async t=>{
   const f=setup(t);
   for(const path of ['/v2/stats','/v2/stats.js','/v2/editor/stats','/v2/editor/stats?summary=1']){

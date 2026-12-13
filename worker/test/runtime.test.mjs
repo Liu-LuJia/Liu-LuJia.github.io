@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
 // Exercise the exported Worker, its actual fetch implementation and the local D1 binding.
-// Only GitHub is stubbed. No account, network credentials or production database are used.
+// External responses are stubbed. No account, network credentials or production database are used.
 test('workerd callback consumes one attempt and issues one revocable author session',async t => {
   const origin='https://blog-api.liulujia.workers.dev';
   const blog='https://liu-lujia.github.io';
@@ -18,6 +18,7 @@ test('workerd callback consumes one attempt and issues one revocable author sess
     d1Databases:['AUTH_DB'],r2Buckets:['MEDIA_BUCKET'],log:new Log(LogLevel.NONE),
     bindings:{GH_APP_ID:'123',GH_INSTALLATION_ID:'456',GH_PRIVATE_KEY:privateKey.export({type:'pkcs1',format:'pem'}),BLOG_URL:blog,GITHUB_OWNER:'Liu-LuJia',GITHUB_CLIENT_ID:'test-app',GITHUB_CLIENT_SECRET:'test-only'},
     outboundService:async request => {
+      if(request.url===blog+'/post-titles.json')return Response.json({'/posts/sample/':'Sample'});
       if(request.url===blog+'/media-index.json')return Response.json({version:1,references});
       if(request.url==='https://github.com/login/oauth/access_token'){
         exchanges++;
@@ -63,6 +64,14 @@ test('workerd callback consumes one attempt and issues one revocable author sess
   const stats=await (await send('/v2/editor/stats?days=30',{headers:session})).json();
   assert.deepEqual(stats.range,{uv:1,pv:1});
   assert.equal(stats.points.length,1);
+  const postVisit=()=>send('/v2/visit',{method:'POST',headers:{Origin:blog,'User-Agent':'Test Mobile'},
+    body:JSON.stringify({page:'/posts/sample/',source:'internal',visitor,event:postEvent})});
+  const postEvent=crypto.randomUUID();
+  assert.equal((await postVisit()).status,204);
+  assert.equal((await postVisit()).status,204);
+  const ranked=await (await send('/v2/editor/stats',{headers:session})).json();
+  assert.deepEqual(ranked.range,{uv:1,pv:2});
+  assert.deepEqual(ranked.posts,[{label:'/posts/sample/',pv:1,title:'Sample'}]);
   assert.equal((await send('/v2/stats',{headers:session})).status,200);
   const manager=await send('/v2/author',{headers:session});
   assert.match(await manager.text(),/Markdown 正文/);
