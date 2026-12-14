@@ -2,7 +2,7 @@
 title: 导出文件夹目录结构
 description: Windows+macOS
 date: 2026-12-09
-category: 通用
+category: 工具
 tags:
   - 电脑操作
   - 文件
