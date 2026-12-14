@@ -275,11 +275,11 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
     const articles=files.filter(f=>f.type==='file' && /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(f.name) && f.name.length<=93);
     const entries=articles.slice(offset,offset+pageSize);
     const ids=entries.map(entry=>entry.name.slice(0,-3));
-    const revisions=new Map();
-    if(ids.length){
+    async function draftRevisions(){
+      if(!ids.length)return new Map();
       const placeholders=ids.map(()=>'?').join(',');
       const {results}=await db.prepare('SELECT slug,revision FROM article_draft WHERE owner=? AND slug IN ('+placeholders+')').bind(owner,...ids).all();
-      for(const row of results)revisions.set(row.slug,row.revision);
+      return new Map(results.map(row=>[row.slug,row.revision]));
     }
     async function summary(entry){
       const slug=entry.name.slice(0,-3);
@@ -298,15 +298,22 @@ export async function editorAPI({path,request,env,upstream,csrf,owner}) {
           meta={title:slug};
         }
       }
-      return {slug,...meta,baseSha:sha,revision:revisions.get(slug)??0};
+      return {slug,...meta,baseSha:sha};
     }
-    const items=[];
-    // Limit concurrent large blob decodes and keep repository ordering.
-    for(let i=0;i<entries.length;i+=2){
-      const pair=await Promise.all(entries.slice(i,i+2).map(summary));
-      items.push(...pair.filter(Boolean));
+    // Let fast reads advance without waiting for the slowest file in each pair.
+    // Keep the previous memory bound for pages containing large/unknown blobs.
+    const limit=entries.every(file=>file.size<=256*1024)?4:2;
+    const items=new Array(entries.length);
+    let cursor=0;
+    async function readNext(){
+      while(cursor<entries.length){
+        const i=cursor++;
+        items[i]=await summary(entries[i]);
+      }
     }
-    return {items,next:articles.length>offset+pageSize?offset+pageSize:null};
+    const [revisions]=await Promise.all([draftRevisions(),...Array.from({length:Math.min(limit,entries.length)},readNext)]);
+    return {items:items.filter(Boolean).map(item=>({...item,revision:revisions.get(item.slug)??0})),
+      next:articles.length>offset+pageSize?offset+pageSize:null};
   }
   const parts=path.split('/');
   if (parts.length!==2) fail(404,'not_found');

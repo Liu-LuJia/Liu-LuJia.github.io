@@ -1,5 +1,5 @@
 import {recordVisit,report} from './stats.mjs';
-import { editorAPI, EditorError } from './editor.mjs';
+import { appReady, editorAPI, EditorError } from './editor.mjs';
 
 import {publicMedia,authorMedia} from './media.mjs';
 
@@ -173,7 +173,9 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (path==='/v2/author.js') return reply(assets.js,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/preview-worker.js') return reply(assets.preview,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/author.css') return reply(assets.css,200,{'Content-Type':'text/css;charset=utf-8'});
-  const markup=path==='/v2/stats'?assets.statsHtml:assets.html;
+  // An advisory flag only. Reads and writes still authenticate independently.
+  const markup=path==='/v2/stats'?assets.statsHtml:
+    assets.html?.replace('<body>',appReady(env)?'<body data-repository>':'<body>');
   return reply(markup?.replaceAll('https://liulujia.com/',BLOG+'/'),200,{'Content-Type':'text/html;charset=utf-8',
     'Content-Security-Policy':"default-src 'none'; manifest-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
 }
