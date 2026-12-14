@@ -81,7 +81,6 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     <script>
       import "../admin/client";
       import "../lib/public-navigation";
-      import "../lib/navigation-intent";
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
       }

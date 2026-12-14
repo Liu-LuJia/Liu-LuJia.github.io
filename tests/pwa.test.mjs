@@ -22,46 +22,74 @@ test('all public layouts expose the install manifest and matching PNG icon sizes
   }
 });
 
-test('service worker requests fresh documents and never handles cross-origin or mutation requests',async()=>{
-  const site='https://liulujia.com', handlers=new Map(),calls=[];
+async function worker() {
+  const site='https://liulujia.com',handlers=new Map(),calls=[];
+  let cached;
   vm.runInNewContext(await readFile('dist/sw.js','utf8'),{
-    URL,self:{location:new URL(site),addEventListener:(name,fn)=>handlers.set(name,fn)},
-    fetch:(request,init)=>{calls.push([request.url,init.cache]);return Promise.resolve('online');}
+    URL,self:{location:new URL(site),addEventListener:(name,fn)=>handlers.set(name,fn),
+      skipWaiting:async()=>calls.push('skip'),clients:{claim:async()=>calls.push('claim')}},
+    fetch:async(input,init)=>{
+      calls.push(init.cache);
+      if(init.cache==='only-if-cached'){
+        if(!cached)throw TypeError('cache miss');
+        return cached.clone();
+      }
+      return new Response('network');
+    }
   });
-  function dispatch(url,method,mode){
-    let handled=false;
-    handlers.get('fetch')({request:{url,method,mode},respondWith:()=>{handled=true;}});
-    return handled;
+  function get(path,options={}){
+    let response;
+    const url=new URL(path,site).href;
+    const request={url,method:'GET',mode:'navigate',cache:'default',headers:new Headers(),...options};
+    handlers.get('fetch')({request,respondWith:p=>{response=p;}});
+    return response;
   }
-  for(const path of ['/','/admin/','/posts/hello-world/','/search-index.json']){
-    assert.ok(dispatch(site+path,'GET',path.endsWith('.json')?'cors':'navigate'));
+  return {get,handlers,calls,cache(headers){
+    cached=new Response('cached',{headers:{'Content-Type':'text/html','Date':new Date().toUTCString(),...headers}});
+  }};
+}
+
+test('update takes over existing tabs without waiting for or starting speculative requests',async()=>{
+  const {get,handlers,calls}=await worker();
+  for(const name of ['install','activate']){
+    let task;handlers.get(name)({waitUntil:p=>{task=p;}});await task;
   }
-  for(const path of ['/auth/callback','/v2/author','/v2/editor/drafts','/v2/session','/v2/display','/v2/editor/publish/example']){
-    for(const method of ['GET','POST'])assert.equal(dispatch('https://api.liulujia.com'+path,method,'navigate'),false);
-  }
-  assert.equal(dispatch(site+'/admin/','POST','navigate'),false);
-  assert.equal(dispatch('https://github.com/login/oauth/authorize','GET','navigate'),false);
-  assert.ok(calls.every(([,cache])=>cache==='no-store'));assert.equal(calls.length,4);
+  assert.equal(handlers.has('message'),false);
+  await get('/posts/example/',{mode:'cors',destination:''});
+  await get('/posts/example/');
+  await get('/search-index.json');
+  assert.deepEqual(calls,['skip','claim','no-cache','no-cache','no-cache']);
 });
 
+test('only recent public lists can skip the network, never reloads or stale/private responses',async()=>{
+  const {get,calls,cache}=await worker();
+  await get('/');
+  assert.deepEqual(calls,['only-if-cached','no-cache']);
+  cache({});
+  for(const path of ['/','/archive/','/tags/','/tags/test/','/about/']){
+    assert.equal(await (await get(path)).text(),'cached');
+  }
+  for(const mode of ['no-cache','reload','no-store']){
+    await get('/',{cache:mode});assert.equal(calls.at(-1),'no-store');
+  }
+  for(const headers of [{'Cache-Control':'private'},{'Cache-Control':'no-store'},{Date:'invalid'},
+    {Date:new Date(Date.now()-31000).toUTCString()},{'Content-Type':'application/json'}]){
+    cache(headers);await get('/');assert.equal(calls.at(-1),'no-cache');
+  }
+});
 
-test('navigation intent is public-only, consumed once and bypassed for reloads',async()=>{
-  const site='https://blog.test', handlers=new Map(), calls=[];
-  vm.runInNewContext(await readFile('dist/sw.js','utf8'),{
-    URL,AbortSignal,setTimeout:()=>{},self:{location:new URL(site),addEventListener:(name,fn)=>handlers.set(name,fn)},
-    fetch:async(input,init)=>{calls.push(init);return new Response('ok',{headers:{'Content-Type':'text/html'}});}
-  });
-  const source={id:'tab',url:site+'/'};
-  async function warm(path){
-    let wait=Promise.resolve();handlers.get('message')({source,data:{type:'public-navigation',path},waitUntil:p=>{wait=p;}});await wait;
+test('only fingerprinted static files use force-cache and author data stays outside the cache',async()=>{
+  const {get,calls}=await worker();
+  await get('/_astro/Base.CWJ2w6Jv.css',{mode:'cors',destination:'style'});
+  assert.deepEqual(calls,['force-cache']);
+  for(const path of ['/admin/','/admin/foo','/auth/callback','/drafts/a/','/v2/session','/v2/editor/drafts',
+      '/?test=1','/posts/example/?preview=1','/private/','/recite/']){
+    await get(path);assert.equal(calls.at(-1),'no-store');
   }
-  async function navigate(cache){
-    let result;handlers.get('fetch')({replacesClientId:source.id,request:{url:site+'/archive/',method:'GET',mode:'navigate',cache},respondWith:p=>{result=p;}});await result;
-  }
-  for(const path of ['/admin/','/v2/editor/drafts','//outside/','/posts/../admin/','/archive/?q=1'])await warm(path);
-  assert.equal(calls.length,0);
-  await warm('/archive/');await warm('/archive/');await navigate('default');
-  assert.equal(calls.length,1);assert.equal(calls[0].credentials,'omit');assert.equal(calls[0].cache,'no-store');
-  await navigate('default');assert.equal(calls.length,2);
-  await warm('/archive/');await navigate('reload');assert.equal(calls.length,4);
+  await get('/',{headers:new Headers({Authorization:'test'})});
+  assert.equal(calls.at(-1),'no-store');
+  assert.equal(get('/admin/',{method:'POST'}),undefined);
+  assert.equal(get('https://api.liulujia.com/v2/author'),undefined);
+  assert.equal(get('https://github.com/login/oauth/authorize'),undefined);
+  assert.equal(get('/_astro/plain.js',{mode:'cors',destination:'script'}),undefined);
 });

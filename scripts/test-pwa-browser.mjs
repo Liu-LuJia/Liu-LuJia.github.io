@@ -36,6 +36,7 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'t
 const folder=await mkdtemp(path.join(tmpdir(),'lujia-pwa-'));
 const dist=path.resolve('dist');
 let server,current,homeVersion=0;
+let postRequests=0;
 const nativeFetch=globalThis.fetch;
 async function checkVisitDelivery(context){
   const tab=await context.newPage();
@@ -145,6 +146,7 @@ try{
         headers['set-cookie']=response.headers.getSetCookie();
         res.writeHead(response.status,headers).end(Buffer.from(await response.arrayBuffer()));return;
       }
+      if(url.pathname.startsWith('/posts/'))postRequests++;
       const file=path.resolve(dist,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));
       if(!file.startsWith(dist+path.sep))throw Error('Invalid static path');
       let body;
@@ -167,6 +169,8 @@ try{
       cdp=await context.newCDPSession(page);
       await page.goto(site);await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
       await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+      const documentTime=()=>page.evaluate(()=>Math.round(performance.getEntriesByType('navigation')[0].responseEnd));
+      const tabTime=await documentTime();
       const manifest=await cdp.send('Page.getAppManifest');assert.deepEqual(manifest.errors,[]);
       assert.equal(JSON.parse(manifest.data).display,'standalone');
       assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors,[]);
@@ -177,6 +181,7 @@ try{
       page=app;
       await page.waitForURL(site+'/');
       await page.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches,null,{timeout:5000});
+      console.log('Home responseEnd (local HTTPS, ms)',{mobile,tab:tabTime,standalone:await documentTime()});
       const visits=[];
       page.on('request',request=>{
         if(request.url()===api+'/v2/visit')visits.push(JSON.parse(request.postData()));
@@ -205,9 +210,16 @@ try{
       const firstPost=page.locator('.archive-group li a').first();
       const searchTerm=await firstPost.count()?(await firstPost.textContent()).trim().slice(0,12):'Markdown';
       if(await firstPost.count()){
+        const beforePost=postRequests;
+        await firstPost.hover();
+        await page.waitForTimeout(150);
+        assert.equal(postRequests,beforePost,'hover must not start a speculative article request');
         const savedPost=page.waitForResponse(res=>res.url()===api+'/v2/visit' && JSON.parse(res.request().postData()).page.startsWith('/posts/'),{timeout:6000});
+        const started=Date.now();
         await firstPost.click();
         await page.locator('#article-back[data-ready]').waitFor();
+        console.log('Standalone click to article ready (local HTTPS, ms)',Date.now()-started);
+        assert.equal(postRequests,beforePost+1,'a single click requires one article request');
         assert.equal((await savedPost).status(),204);
         const postPath=new URL(page.url()).pathname;
         assert.equal(current.sql.prepare("SELECT SUM(n) AS pv FROM stats_counts WHERE kind='post' AND label=?").get(postPath).pv,1);
