@@ -2,7 +2,7 @@
 title: 硬笔书法-握笔
 description: 握笔方法，树杈子书法笔记
 date: 2026-12-09
-category: 技能
+category: 兴趣
 tags:
   - 书法
   - 技能

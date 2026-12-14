@@ -2,7 +2,7 @@
 title: 篆刻技法入门
 description: 简单篆刻教程
 date: 2026-12-09
-category: 技能
+category: 兴趣
 tags:
   - 篆刻
   - 教程
