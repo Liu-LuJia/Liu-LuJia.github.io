@@ -2,7 +2,7 @@
 title: 日常物品推荐
 description: 一些好用的物品
 date: 2026-12-09
-category: 推荐
+category: 生活
 tags:
   - 好物
   - 推荐
