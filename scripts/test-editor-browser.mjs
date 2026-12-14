@@ -56,11 +56,22 @@ try {
       assert.equal(await page.getByRole('link',{name:'返回博客'}).getAttribute('href'),'https://liulujia.com/');
       const theme=()=>page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme);
       assert.equal(await theme(),mobile?'dark':'light');
+      // GitHub can be slow even when the author session and D1 are ready.
+      const postsRoute='**/v2/editor/posts?offset=0';
+      const gate=Promise.withResolvers();
+      await page.route(postsRoute,async route=>{await gate.promise;await route.fallback();});
+      let postReads=0;
+      page.on('request',req=>{if(req.url()===origin+'/v2/editor/posts?offset=0')postReads++;});
       await page.locator('#theme').click();await page.reload();
       assert.equal(await theme(),mobile?'light':'dark');
       await page.locator('#theme').click();
       assert.equal(await page.locator('.list-heading:has(#new) h2').textContent(),'仓库文章');
-      await page.locator('#new').click({timeout:10000});
+      try {
+        await page.locator('#new').click({timeout:5000});
+        assert.ok(await page.locator('#workspace').isVisible());
+      } finally {gate.resolve();}
+      await page.waitForFunction(()=>document.querySelector('#posts').textContent==='暂无');
+      await page.unroute(postsRoute);
       assert.ok(await page.locator('#save').isDisabled());
       assert.ok(await page.locator('#publish').isDisabled());
       await page.locator('#slug').fill('browser-note');
@@ -71,6 +82,9 @@ try {
       await page.locator('#save').click();
       await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('草稿保存失败'));
       assert.equal(await page.locator('#title').inputValue(),'浏览器测试');
+      await page.locator('#back').click();
+      await page.waitForFunction(()=>!document.getElementById('back').disabled);
+      assert.ok(await page.locator('#workspace').isVisible(),'failed save must keep the editor open');
       await page.unroute('**/v2/editor/save/browser-note');
       await page.route('**/v2/editor/save/browser-note',route=>route.fulfill({status:401,json:{error:'unauthorized'}}));
       await page.locator('#save').click();
@@ -104,7 +118,9 @@ try {
       await page.waitForFunction(()=>document.getElementById('save-state').textContent.includes('草稿已保存'));
       assert.ok(await page.locator('#save').isDisabled());assert.ok(await page.locator('#publish').isEnabled());
       assert.equal(f.writes.length,0);
+      const beforeReturn=postReads;
       await page.locator('#back').click();await page.locator('#drafts .open-item').click();
+      assert.equal(postReads,beforeReturn,'return from a recent draft save must not refetch GitHub');
       assert.equal(await page.locator('#title').inputValue(),'浏览器测试');
       page.once('dialog',d=>d.dismiss());await page.locator('#publish').click();
       assert.equal(f.writes.length,0);

@@ -154,7 +154,7 @@ function mode(preview){
   el('edit-tab').setAttribute('aria-pressed',String(!preview));el('preview-tab').setAttribute('aria-pressed',String(preview));
 }
 function controls(){
-  el('library').inert=busy;
+  el('library').inert=busy || !csrf;
   el('fields').disabled=busy;el('body').disabled=busy;
   el('slug').disabled=busy;
   for(const id of ['save','discard','delete','publish','back','new','about','welcome']) el(id).disabled=busy;
@@ -186,11 +186,17 @@ function listAction(li,op,item,label){
   });
   li.append(b);
 }
-async function list(id,offset=0){
+let listVersion=0, postsReadAt=0;
+// Only references to the rows already displayed in this tab. Never store draft bodies.
+const postRows=new Map();
+async function list(id,offset=0,version=listVersion){
   const {items,next}=id==='posts' && !configured?{items:[],next:null}:await api(id+'?offset='+offset);
+  if(version!==listVersion)return;
+  if(id==='posts' && !offset){postRows.clear();postsReadAt=Date.now();}
   const ul=el(id);if(!offset)ul.replaceChildren();
   if(!items.length && !offset){const li=document.createElement('li');li.textContent='暂无';ul.append(li);}
   for(const item of items){
+    if(id==='posts')postRows.set(item.slug,item);
     const li=document.createElement('li'),b=document.createElement('button');
     b.className='open-item';b.textContent=item.title || item.slug;b.onclick=()=>action(()=>openDoc(item.slug));li.append(b);
     const meta=document.createElement('small');
@@ -202,6 +208,7 @@ async function list(id,offset=0){
     ul.append(li);
   }
   const more=el('more-'+id);
+  more.textContent=id==='posts'?'显示更多文章':'显示更多草稿';
   more.hidden=next==null;more.onclick=()=>action(()=>list(id,next));
 }
 const manager=setupManager({el,api,action,notice,openDoc,library,trackDeployment});
@@ -221,16 +228,35 @@ async function refreshStats(){
     target.textContent='今日访客 '+uv.toLocaleString('zh-CN')+'　浏览量 '+pv.toLocaleString('zh-CN');
   }catch{target.textContent='今日统计暂不可用';}
 }
-async function library(){
+function library({returning=false}={}){
   void refreshStats();
   manager.reset();
   el('manage-tools').hidden=!configured;
+  const version=++listVersion;
+  const keepPosts=returning && !conflicted && postsReadAt>0;
+  if(keepPosts && postRows.has(doc.slug))postRows.get(doc.slug).revision=doc.revision;
   clearTimeout(saveTimer);doc=null;stored=published=null;conflicted=false;
   el('workspace').hidden=true;el('library').hidden=false;
-  await Promise.all(['drafts','posts'].map(async id=>{
-    el(id).replaceChildren();el('more-'+id).hidden=true;
-    try{await list(id);}catch(e){notice(e.message);}
-  }));
+  // Never lock the whole library behind GitHub. Refresh drafts independently.
+  for(const id of ['drafts','posts']){
+    const retain=id==='posts' && keepPosts;
+    if(retain && Date.now()-postsReadAt<30000)continue;
+    const ul=el(id),more=el('more-'+id);
+    more.hidden=true;
+    if(!retain){
+      if(id==='posts'){postRows.clear();postsReadAt=0;}
+      const loading=document.createElement('li');loading.textContent='正在读取…';
+      ul.replaceChildren(loading);
+    }
+    void list(id,0,version).catch(e=>{
+      if(version!==listVersion)return;
+      if(id==='posts'){postRows.clear();postsReadAt=0;}
+      const message=document.createElement('li');
+      message.textContent='读取失败：'+e.message;
+      ul.replaceChildren(message);
+      more.textContent='重试';more.hidden=false;more.onclick=()=>action(()=>list(id));
+    });
+  }
 }
 function display(slug,data) {
   clearTimeout(saveTimer);conflicted=false;doc={slug,revision:data.revision,baseSha:data.baseSha};
@@ -321,7 +347,7 @@ el('save').onclick=()=>action(flush);
 el('back').onclick=()=>action(async()=>{
   if(conflicted && dirty()){if(!confirm('放弃此窗口未保存的修改并返回列表？'))return;}
   else await flush();
-  await library();
+  library({returning:true});
 });
 for(const [id,label] of [['publish','发布到公开仓库'],['delete','从公开仓库删除文章及此草稿'],['discard','丢弃这份私有草稿']]){
   el(id).onclick=()=>action(async()=>{
@@ -338,6 +364,7 @@ for(const [id,label] of [['publish','发布到公开仓库'],['delete','从公�
         if(conflicted)throw new Error(reasons.draft_conflict);
         status('正在发布…');
       }
+      if(id!=='discard'){listVersion++;postsReadAt=0;}
       const result=await api(id+'/'+doc.slug,{revision:doc.revision,confirm:doc.slug,baseSha:doc.baseSha});
       if(id!=='discard')trackDeployment(result.commitSha);
       if(id==='publish'){
@@ -361,8 +388,18 @@ for(const [id,label] of [['publish','发布到公开仓库'],['delete','从公�
 window.addEventListener('beforeunload',event=>{if(doc && dirty())event.preventDefault();});
 window.addEventListener('pageshow',event=>{if(event.persisted && !(doc && dirty()))location.reload();});
 action(async()=>{
-  const caps=await api('capabilities');csrf=caps.csrf;configured=caps.canPublish;
-  notice(configured?'':'GitHub App 尚未配置，可保存私有草稿。');
   const id=new URLSearchParams(location.search).get('post');
-  if(id)await openDoc(id);else await library();
+  const capabilities=api('capabilities');
+  if(!id){
+    configured=document.body.hasAttribute('data-repository');
+    library();
+  }
+  // The library remains inert until the authenticated capabilities check completes.
+  const caps=await capabilities;
+  csrf=caps.csrf;
+  const changed=configured!==caps.canPublish;
+  configured=caps.canPublish;
+  notice(configured?'':'GitHub App 尚未配置，可保存私有草稿。');
+  if(id)await openDoc(id);
+  else if(changed)library();
 });
