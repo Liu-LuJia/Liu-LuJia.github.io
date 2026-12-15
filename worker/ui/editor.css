@@ -30,6 +30,7 @@ body{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
 .list li { display:flex; align-items:center; gap:6px; }
 .list .open-item { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; overflow-wrap:anywhere; }
 .open-item small { white-space:nowrap; }
+.list [data-public-post] { margin-inline-end:34px; } /* reserve the delete control and gap */
 .list .square { flex:none; display:grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--line); border-radius:4px; background:var(--bg); }
 .square svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .list .square:hover,.page-links button:hover { background:var(--panel); border-color:var(--muted); }
