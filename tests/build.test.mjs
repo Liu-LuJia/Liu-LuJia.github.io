@@ -3,6 +3,18 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
 const root = path.resolve('dist');
+test('one release stamp covers public views without adding prompts to private or separate apps', async () => {
+  const {build}=JSON.parse(await readFile('dist/version.json','utf8'));
+  assert.ok(Number.isSafeInteger(build) && build>0);
+  const [post]=JSON.parse(await readFile('dist/search-index.json','utf8'));
+  for(const dir of ['','archive','tags','about','rss',...(post?[decodeURIComponent(post.url)]:[])]){
+    const html=await readFile(path.join(root,dir,'index.html'),'utf8');
+    assert.ok(html.includes('data-blog-build="'+build+'"'),dir);
+  }
+  for(const page of ['admin/index.html','recite/index.html','404.html']){
+    assert.doesNotMatch(await readFile(path.join(root,page),'utf8'),/data-blog-build/);
+  }
+});
 async function walk(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   return (await Promise.all(entries.map((entry) => entry.isDirectory() ? walk(path.join(dir, entry.name)) : path.join(dir, entry.name)))).flat();

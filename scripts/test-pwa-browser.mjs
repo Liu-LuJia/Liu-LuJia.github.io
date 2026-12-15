@@ -35,6 +35,7 @@ const hosts=[site,api,git].map(u=>new URL(u).hostname);
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.json':'application/json'};
 const folder=await mkdtemp(path.join(tmpdir(),'lujia-pwa-'));
 const dist=path.resolve('dist');
+const release=JSON.parse(await readFile(path.join(dist,'version.json'),'utf8')).build;
 let server,current,homeVersion=0;
 let postRequests=0;
 const nativeFetch=globalThis.fetch;
@@ -151,6 +152,8 @@ try{
       if(!file.startsWith(dist+path.sep))throw Error('Invalid static path');
       let body;
       try{body=await readFile(file);}catch{res.writeHead(404).end();return;}
+      if(url.pathname==='/version.json')body=JSON.stringify({build:release+homeVersion});
+      if(file.endsWith('.html'))body=body.toString().replace('data-blog-build="'+release+'"','data-blog-build="'+(release+homeVersion)+'"');
       if(url.pathname==='/')body=body.toString().replace('</head>','<meta name="test-version" content="'+homeVersion+'"></head>');
       res.writeHead(200,{'Content-Type':mime[path.extname(file)]??'application/octet-stream','Cache-Control':'max-age=600'}).end(body);
     }catch(e){failures.push(e);res.writeHead(500).end();}
@@ -264,6 +267,30 @@ try{
       assert.equal(visits.length,beforeReload+1);
       assert.equal(visits.at(-1).page,'/');
       assert.equal(await page.locator('meta[name="test-version"]').getAttribute('content'),String(homeVersion));
+      const banner=page.locator('.update-notice');
+      assert.ok(await banner.isHidden());
+      // Simulate two deployments while the same standalone window is open.
+      for(const delay of [60000,120000]){
+        homeVersion++;
+        await page.evaluate(ms=>{
+          const now=Date.now;
+          Date.now=()=>now()+ms;
+          document.dispatchEvent(new Event('visibilitychange'));
+          Date.now=now;
+        },delay);
+        await banner.waitFor({timeout:6000});
+        assert.ok(await banner.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
+        }));
+        if(delay===60000){
+          await banner.locator('[data-later]').click();
+          assert.ok(await banner.isHidden());
+        }
+      }
+      await Promise.all([page.waitForEvent('load'),page.waitForResponse(api+'/v2/visit'),banner.locator('[data-update]').click()]);
+      assert.equal(await page.locator('meta[name="test-version"]').getAttribute('content'),String(homeVersion));
+      assert.ok(await banner.isHidden());
       const beforeLogin=visits.length;
       await page.locator('.site-header .brand').evaluate(link=>{for(let n=0;n<5;n++)link.click();});
       await page.waitForURL(site+'/admin/');await page.locator('#author-login button').click();
