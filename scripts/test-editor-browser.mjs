@@ -11,7 +11,8 @@ try {
     const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1440,height:900},
       isMobile:mobile,hasTouch:mobile,colorScheme:mobile?'dark':'light'});
     try {
-      globalThis.fetch=f.upstream;
+      const publicRows=Array.from({length:10},(_,i)=>({slug:'public-'+i,title:'文章 <b>$&</b> '+i,date:'2020-01-01',count:1234}));
+      globalThis.fetch=async(url,init)=>url===f.env.BLOG_URL+'/post-list.json'?Response.json(publicRows):f.upstream(url,init);
       await context.addCookies([{name:'__Host-blog-session',value:f.session.split('=')[1],url:origin,secure:true,httpOnly:true,sameSite:'Lax'}]);
       await context.route('**/*',async route=>{
         const req=route.request();
@@ -67,6 +68,9 @@ try {
       await page.locator('#theme').click();
       assert.equal(await page.locator('.list-heading:has(#new) h2').textContent(),'仓库文章');
       try {
+        assert.equal(await page.locator('#posts .open-item').count(),publicRows.length);
+        assert.equal(await page.locator('#posts .square, #posts b').count(),0);
+        assert.match(await page.locator('#posts .open-item').first().textContent(),/文章 <b>\$&<\/b> 0.*2020-01-01.*1,234 字/);
         await page.locator('#new').click({timeout:5000});
         assert.ok(await page.locator('#workspace').isVisible());
       } finally {gate.resolve();}
@@ -138,6 +142,14 @@ try {
       assert.equal(await page.locator('#manage-tools button').count(),1);
       const extra=Array.from({length:32},(_,i)=>'scroll-'+i);
       for(const id of extra)f.put(id,'---\ntitle: Test\ncategory: '+id+'\ndate: 2020-01-01\ntags: []\n---\nText');
+      await page.route(postsRoute,route=>route.fulfill({status:503,json:{error:'repository_unavailable'}}),{times:1});
+      await page.goto(origin+'/v2/author');
+      await page.locator('#posts [data-list-error]').waitFor({timeout:5000});
+      assert.equal(await page.locator('#posts [data-public-post]').count(),publicRows.length);
+      await page.locator('#more-posts').click();
+      await page.waitForFunction(()=>document.querySelectorAll('#posts .square').length===33,null,{timeout:5000});
+      assert.equal(await page.locator('#posts .open-item').count(),33);
+      assert.ok(await page.locator('#more-posts').isHidden());
       await page.locator('#manage-open').click();
       const arrow=page.locator('#chip-arrow');
       await arrow.waitFor({timeout:5000});
@@ -179,6 +191,7 @@ try {
       assert.equal(await page.locator('#results li').count(),1);
       await page.locator('#manage-close').click();
       await page.locator('#posts .open-item').click();
+      await page.locator('#workspace').waitFor({state:'visible',timeout:5000});
       assert.equal(await page.locator('#title').inputValue(),'更新');
       await page.locator('#back').click();
       page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:/删除仓库文章：更新/}).click();

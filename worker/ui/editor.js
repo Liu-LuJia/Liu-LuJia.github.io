@@ -189,11 +189,27 @@ function listAction(li,op,item,label){
 let listVersion=0, postsReadAt=0;
 // Only references to the rows already displayed in this tab. Never store draft bodies.
 const postRows=new Map();
+// Public rows are a read-only head start. Opening one always reads the live document.
+for(const button of el('posts').querySelectorAll('[data-public-post]')){
+  button.onclick=()=>action(()=>openDoc(button.dataset.publicPost));
+}
 async function list(id,offset=0,version=listVersion){
-  const {items,next}=id==='posts' && !configured?{items:[],next:null}:await api(id+'?offset='+offset);
+  let {items,next}=id==='posts' && !configured?{items:[],next:null}:await api(id+'?offset='+offset);
   if(version!==listVersion)return;
-  if(id==='posts' && !offset){postRows.clear();postsReadAt=Date.now();}
-  const ul=el(id);if(!offset)ul.replaceChildren();
+  const ul=el(id);
+  if(id==='posts'){
+    // Reconcile once, keeping all published rows visible across GitHub pages.
+    while(next!=null){
+      const page=await api('posts?offset='+next);
+      if(version!==listVersion)return;
+      items.push(...page.items);
+      next=page.next;
+    }
+    if(new Set(items.map(item=>item.slug)).size!==items.length)throw Error('仓库内容已变动，请重试。');
+    postRows.clear();postsReadAt=Date.now();
+    ul.removeAttribute('aria-busy');
+  }
+  if(!offset)ul.replaceChildren();
   if(!items.length && !offset){const li=document.createElement('li');li.textContent='暂无';ul.append(li);}
   for(const item of items){
     if(id==='posts')postRows.set(item.slug,item);
@@ -243,7 +259,11 @@ function library({returning=false}={}){
     if(retain && Date.now()-postsReadAt<30000)continue;
     const ul=el(id),more=el('more-'+id);
     more.hidden=true;
-    if(!retain){
+    const preview=id==='posts' && configured && (version===1 || returning) && ul.querySelector('[data-public-post]');
+    if(preview){
+      ul.querySelector('[data-list-error]')?.remove();
+      ul.setAttribute('aria-busy','true');
+    }else if(!retain){
       if(id==='posts'){postRows.clear();postsReadAt=0;}
       const loading=document.createElement('li');loading.textContent='正在读取…';
       ul.replaceChildren(loading);
@@ -253,7 +273,12 @@ function library({returning=false}={}){
       if(id==='posts'){postRows.clear();postsReadAt=0;}
       const message=document.createElement('li');
       message.textContent='读取失败：'+e.message;
-      ul.replaceChildren(message);
+      if(id==='posts' && ul.querySelector('[data-public-post]')){
+        ul.removeAttribute('aria-busy');
+        message.dataset.listError='';
+        message.textContent='当前仅显示已上线文章。'+message.textContent;
+        ul.prepend(message);
+      }else ul.replaceChildren(message);
       more.textContent='重试';more.hidden=false;more.onclick=()=>action(()=>list(id));
     });
   }

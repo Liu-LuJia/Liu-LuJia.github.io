@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
 const root = path.resolve('dist');
+test('author first paint index only contains public article summaries',async()=>{
+  const list=JSON.parse(await readFile('dist/post-list.json','utf8'));
+  const posts=JSON.parse(await readFile('dist/search-index.json','utf8'));
+  assert.deepEqual(list.map(p=>['/posts/'+p.slug+'/',p.title]).sort(),
+    posts.filter(p=>/^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(p.url) && p.url.length<=98).map(p=>[p.url,p.title]).sort());
+  for(const item of list){
+    assert.deepEqual(Object.keys(item).sort(),['count','date','slug','title']);
+    assert.match(item.date,/^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(Number.isSafeInteger(item.count));
+  }
+});
 test('one release stamp covers public views without adding prompts to private or separate apps', async () => {
   const {build}=JSON.parse(await readFile('dist/version.json','utf8'));
   assert.ok(Number.isSafeInteger(build) && build>0);

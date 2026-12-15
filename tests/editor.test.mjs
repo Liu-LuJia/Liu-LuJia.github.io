@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,article} from './helpers/editor-fixture.mjs';
+import {fixture,article,origin} from './helpers/editor-fixture.mjs';
+import {route} from '../worker/index.mjs';
+test('author HTML authenticates before public preview and survives a missing or malformed index',async t=>{
+  const f=fixture();t.after(()=>f.sql.close());
+  const assets={html:'<body><ul id="posts"></ul></body>'};
+  const load=(cookie,upstream,path='')=>route(new Request(origin+'/v2/author'+path,{headers:{Cookie:cookie}}),f.env,upstream,assets);
+  let reads=0;
+  const unavailable=async()=>{reads++;throw Error('offline');};
+  assert.equal((await load('',unavailable)).status,401);
+  assert.equal((await load(f.session,unavailable,'?post=note')).status,200);
+  assert.equal(reads,0);
+  assert.equal((await load(f.session,unavailable)).status,200);
+  assert.equal(reads,1);
+  const row={slug:'note',title:'A < B',date:'2020-01-01',count:5};
+  const invalid=await load(f.session,()=>Response.json([{...row,slug:'bad" onclick="x'}]));
+  assert.doesNotMatch(await invalid.text(),/data-public-post/);
+  const response=await load(f.session,()=>Response.json([row]));
+  assert.match(response.headers.get('Cache-Control'),/no-store/);
+  assert.match(await response.text(),/data-public-post="note">A &lt; B/);
+  assert.match(await (await load(f.session,unavailable)).text(),/data-public-post/);
+  assert.equal(reads,1);
+  assert.equal((await load('',unavailable)).status,401);
+});
 async function editor(t){
   const f=fixture();t.after(()=>f.sql.close());
   const {csrf}=await (await f.send('capabilities')).json();

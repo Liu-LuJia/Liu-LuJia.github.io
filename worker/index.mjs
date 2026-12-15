@@ -63,6 +63,31 @@ async function ownerSession(request,db,now,renew) {
     .bind(await digest(sid),OWNER_ID,now).first();
 }
 
+// Only these public rows may be reused. Never cache the authenticated response.
+const publicLists=new WeakMap();
+async function publishedRows(env,blog,upstream){
+  const cached=publicLists.get(env);
+  if(cached?.until>Date.now())return cached.rows;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),450);
+  try{
+    const response=await upstream(blog+'/post-list.json',{redirect:'manual',signal:controller.signal});
+    if(!response.ok)return '';
+    const posts=await response.json();
+    if(!Array.isArray(posts) || posts.length>=1000)return '';
+    let rows='';
+    for(const {slug,title,date,count} of posts){
+      if(typeof slug!=='string' || slug.length>90 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+         typeof title!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isSafeInteger(count) || count<0)return '';
+      const label=title.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+      rows+='<li><button class="open-item" data-public-post="'+slug+'">'+label+
+        '<small>'+date+' · '+count.toLocaleString('zh-CN')+' 字</small></button></li>';
+    }
+    publicLists.set(env,{rows,until:Date.now()+60000});
+    return rows;
+  }catch{return '';}finally{clearTimeout(timeout);}
+}
+
 export async function route(request,env,upstream=(url, init) => globalThis.fetch(url, init),assets={}) {
   const url = new URL(request.url);
   // Explicitly trusted transition hosts. Each private request must remain same-origin.
@@ -174,8 +199,12 @@ export async function route(request,env,upstream=(url, init) => globalThis.fetch
   if (path==='/v2/preview-worker.js') return reply(assets.preview,200,{'Content-Type':'text/javascript;charset=utf-8'});
   if (path==='/v2/author.css') return reply(assets.css,200,{'Content-Type':'text/css;charset=utf-8'});
   // An advisory flag only. Reads and writes still authenticate independently.
-  const markup=path==='/v2/stats'?assets.statsHtml:
+  let markup=path==='/v2/stats'?assets.statsHtml:
     assets.html?.replace('<body>',appReady(env)?'<body data-repository>':'<body>');
+  if(path==='/v2/author' && appReady(env) && !url.searchParams.get('post') && markup){
+    const rows=await publishedRows(env,BLOG,upstream);
+    if(rows)markup=markup.replace('<ul id="posts"></ul>',()=>'<ul id="posts" aria-busy="true">'+rows+'</ul>');
+  }
   return reply(markup?.replaceAll('https://liulujia.com/',BLOG+'/'),200,{'Content-Type':'text/html;charset=utf-8',
     'Content-Security-Policy':"default-src 'none'; manifest-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});
 }

@@ -117,6 +117,7 @@ try{
   const pin=createHash('sha256').update(createPublicKey(cert).export({type:'spki',format:'der'})).digest('base64');
   globalThis.fetch=async(url,init)=>{
     if(url===site+'/post-titles.json')return new Response(await readFile(path.join(dist,'post-titles.json')));
+    if(url===site+'/post-list.json')return new Response(await readFile(path.join(dist,'post-list.json')));
     if(url===git+'/login/oauth/access_token')return Response.json({access_token:'test-only',scope:'read:user'});
     if(url==='https://api.github.com/user')return Response.json({id:191879330,login:'Liu-LuJia'});
     return current.upstream(url,init);
