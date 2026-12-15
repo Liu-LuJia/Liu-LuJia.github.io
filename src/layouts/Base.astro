@@ -65,6 +65,11 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
       <div class="search-results"></div>
     </section></>}
     <main id="main" class="site-main" tabindex="-1"><slot /></main>
+    {!noindex && <div class="update-notice" data-blog-build={import.meta.env.PUBLIC_BLOG_BUILD} hidden>
+      <span role="status">博客有更新，是否立即更新？</span>
+      <button type="button" data-later>稍后</button>
+      <button type="button" data-update>更新</button>
+    </div>}
     {!article && <footer class="site-footer"><span>© {new Date().getFullYear()} {site.author}</span><div><a href="/rss/">RSS</a><a href={site.github}>GitHub</a></div></footer>}
     <script is:inline>
       if (location.hash === '#visit-debug' && !document.querySelector('[data-visit-debug]')) {
@@ -81,6 +86,7 @@ const nav = [['/', '首页'], ['/archive/', '归档'], ['/tags/', '标签'], ['/
     <script>
       import "../admin/client";
       import "../lib/public-navigation";
+      import "../lib/update-notice";
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
       }

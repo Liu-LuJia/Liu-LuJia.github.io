@@ -11,6 +11,8 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'always',
   prefetch: false,
+  // One deployment stamp for all pages, including Markdown-only builds.
+  vite: { define: { 'import.meta.env.PUBLIC_BLOG_BUILD': JSON.stringify(String(Date.now())) } },
   compressHTML: true,
   integrations: [sitemap({ filter: (page) => !/\/(admin|404)\/?$/.test(page) && !page.includes('/categories/') })],
   markdown: {
